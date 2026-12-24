@@ -1,0 +1,50 @@
+name: Submit Paper to JCA
+description: Submit a computer science paper with complete code and experiment logs.
+title: "[Submission] <Paper Title>"
+labels: ["submission"]
+body:
+  - type: input
+    id: repo_url
+    attributes:
+      label: Repository URL
+      description: Public GitHub repository URL containing paper, code, logs, and jca-manifest.yaml.
+      placeholder: https://github.com/owner/repo
+    validations:
+      required: true
+
+  - type: input
+    id: commit_sha
+    attributes:
+      label: Commit SHA or Release Tag
+      description: Immutable snapshot (full 40-char commit SHA or release tag) to lock for indexing.
+      placeholder: v1.0.0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: subfield
+    attributes:
+      label: Primary Subfield
+      options:
+        - Systems & Architecture
+        - AI & Machine Learning
+        - Networking & Distributed Systems
+        - Robotics & Embodied AI
+        - Security & Privacy
+        - Software Engineering
+        - Quantum Computing
+        - Theory & Algorithms
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Artifact Checklist
+      options:
+        - label: Repository root contains a valid `jca-manifest.yaml`
+          required: true
+        - label: Complete paper PDF, runnable code, environment spec, and raw experiment logs are committed
+          required: true
+        - label: SHA-256 checksums for raw experiment logs are provided
+          required: true

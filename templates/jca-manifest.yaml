@@ -1,0 +1,21 @@
+title: "Your Paper Title"
+authors:
+  - name: "Alice Zhang"
+    affiliation: "University / Lab"
+    orcid: "0000-0000-0000-0000" # optional
+subfield: "Systems & Architecture"
+# Allowed: Systems & Architecture | AI & Machine Learning | Networking & Distributed Systems |
+#          Robotics & Embodied AI | Security & Privacy | Software Engineering |
+#          Quantum Computing | Theory & Algorithms
+license: "MIT"
+abstract: >
+  One-paragraph technical summary of the contribution and key experimental findings.
+paper:
+  pdf: "paper/main.pdf"
+  source: "paper/main.tex"        # optional
+artifact:
+  code_dir: "src"                 # core experiment code directory
+  env_file: "requirements.txt"    # or Dockerfile / environment.yml / Cargo.toml
+  entry_cmd: "python src/run.py --seed 42"
+  logs_dir: "results/logs"        # raw experiment logs directory
+  checksums: "results/SHA256SUMS.txt"

@@ -1,0 +1,68 @@
+name: Validate Submission
+
+on:
+  issues:
+    types: [opened]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  validate:
+    if: |
+      (github.event_name == 'issues' && contains(github.event.issue.labels.*.name, 'submission')) ||
+      (github.event_name == 'issue_comment' && contains(github.event.issue.labels.*.name, 'submission') && contains(github.event.comment.body, '/recheck'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - run: pip install -r scripts/requirements.txt
+
+      - name: Run Artifact Validation
+        id: check
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          REPORT_PATH: validation_report.md
+          META_OUT: submission_meta.json
+        run: python scripts/validate.py
+
+      - name: Open Indexing PR on Success
+        if: steps.check.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PAPER_ID=$(python -c "import json; print(json.load(open('submission_meta.json'))['id'])")
+          TITLE=$(python -c "import json; print(json.load(open('submission_meta.json'))['title'])")
+          BRANCH="submission/issue-${{ github.event.issue.number }}"
+
+          git config user.name "jca-bot"
+          git config user.email "jca-bot@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add data/papers.json
+          git commit -m "index: add ${PAPER_ID} (#${{ github.event.issue.number }})"
+          git push -f origin "$BRANCH"
+
+          PR_URL=$(gh pr create \
+            --base main \
+            --head "$BRANCH" \
+            --title "Index: ${TITLE} (${PAPER_ID})" \
+            --body "Automated submission validation passed for #${{ github.event.issue.number }}. Merging this PR publishes the artifact to JCA." \
+            2>/dev/null || gh pr view "$BRANCH" --json url -q .url)
+          echo "" >> validation_report.md
+          echo "Pull Request: ${PR_URL}" >> validation_report.md
+
+      - name: Post Validation Report to Issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh issue comment "${{ github.event.issue.number }}" --body-file validation_report.md

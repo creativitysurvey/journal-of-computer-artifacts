@@ -1,0 +1,43 @@
+name: Deploy JCA Site
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "data/papers.json"
+      - "site/**"
+  workflow_run:
+    workflows: ["Sync Stars & Tiers"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Assemble Static Bundle
+        run: |
+          mkdir -p _dist/data
+          cp -r site/* _dist/
+          cp data/papers.json _dist/data/papers.json
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: "_dist"
+      - id: deployment
+        uses: actions/deploy-pages@v4
