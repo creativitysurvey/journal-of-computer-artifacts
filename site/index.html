@@ -19,6 +19,9 @@
     .subtitle { margin: 0.4rem 0 0; color: #cbd5e1; font-size: 0.96rem; max-width: 680px; }
     .btn-primary { background: var(--accent); color: #fff; text-decoration: none; padding: 0.65rem 1.15rem; border-radius: 8px; font-weight: 600; font-size: 0.92rem; white-space: nowrap; }
     .btn-primary:hover { opacity: 0.92; }
+    .header-actions { display: flex; gap: 0.65rem; flex-wrap: wrap; }
+    .btn-secondary { background: transparent; color: #e2e8f0; border: 1px solid #475569; text-decoration: none; padding: 0.65rem 1.05rem; border-radius: 8px; font-weight: 500; font-size: 0.92rem; white-space: nowrap; }
+    .btn-secondary:hover { background: #1e293b; color: #fff; }
     .stats { display: flex; gap: 1.5rem; margin-top: 1.25rem; font-size: 0.88rem; color: #94a3b8; flex-wrap: wrap; }
     .stats strong { color: #f8fafc; }
     main { padding: 1.5rem; }
@@ -60,7 +63,10 @@
           <h1>Journal of Computer Artifacts (JCA)</h1>
           <p class="subtitle">An open, GitHub-native computer science journal. Every indexed paper ships with immutable source code, raw experiment logs, and SHA-256 checksums — ranked transparently by community stars.</p>
         </div>
-        <a id="submit-btn" class="btn-primary" target="_blank" rel="noopener">Submit Artifact →</a>
+        <div class="header-actions">
+          <a href="./guide.html" class="btn-secondary">Submission Guide</a>
+          <a id="submit-btn" class="btn-primary" target="_blank" rel="noopener">Submit Artifact →</a>
+        </div>
       </div>
       <div class="stats" id="stats">Loading index...</div>
     </div>
@@ -156,7 +162,7 @@
 
       const container = document.getElementById("paper-list");
       if (!items.length) {
-        container.innerHTML = `<div class="empty">No matching artifacts indexed yet. Be the first to submit a paper!</div>`;
+        container.innerHTML = `<div class="empty">No matching artifacts indexed yet. Read the <a href="./guide.html" style="color:var(--accent);font-weight:600;">Submission Guide</a> and be the first to submit a paper!</div>`;
         return;
       }
 

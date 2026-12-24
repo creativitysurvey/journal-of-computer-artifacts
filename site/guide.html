@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Submission Guide — Journal of Computer Artifacts (JCA)</title>
+  <style>
+    :root {
+      --bg: #f8fafc; --card: #ffffff; --text: #0f172a; --muted: #64748b;
+      --border: #e2e8f0; --accent: #1d4ed8; --code-bg: #0f172a; --code-text: #e2e8f0;
+      --tier-s: #d97706; --tier-a: #059669; --tier-b: #2563eb; --tier-c: #64748b;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.65; }
+    header { background: #0f172a; color: #fff; padding: 2.2rem 1.5rem; border-bottom: 3px solid var(--accent); }
+    .wrap { max-width: 960px; margin: 0 auto; }
+    .top-bar { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; }
+    h1 { margin: 0; font-size: 1.75rem; letter-spacing: -0.02em; }
+    .subtitle { margin: 0.4rem 0 0; color: #cbd5e1; font-size: 0.95rem; max-width: 620px; }
+    .actions { display: flex; gap: 0.65rem; flex-wrap: wrap; }
+    .btn-primary { background: var(--accent); color: #fff; text-decoration: none; padding: 0.6rem 1.1rem; border-radius: 8px; font-weight: 600; font-size: 0.9rem; white-space: nowrap; }
+    .btn-secondary { background: transparent; color: #e2e8f0; border: 1px solid #475569; text-decoration: none; padding: 0.6rem 1.05rem; border-radius: 8px; font-weight: 500; font-size: 0.9rem; white-space: nowrap; }
+    .btn-primary:hover { opacity: 0.92; }
+    .btn-secondary:hover { background: #1e293b; color: #fff; }
+    main { padding: 1.75rem 1.5rem 3rem; display: grid; gap: 1.4rem; }
+    section.card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 1.5rem 1.65rem; }
+    h2 { margin: 0 0 0.85rem; font-size: 1.25rem; border-bottom: 1px solid var(--border); padding-bottom: 0.5rem; }
+    h3 { margin: 1.15rem 0 0.45rem; font-size: 1.02rem; }
+    p { margin: 0.45rem 0 0.8rem; color: #334155; }
+    ul, ol { margin: 0.4rem 0 0.8rem; padding-left: 1.35rem; color: #334155; }
+    li { margin-bottom: 0.45rem; }
+    code { background: #f1f5f9; color: #0f172a; padding: 0.12rem 0.38rem; border-radius: 4px; font-size: 0.88em; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .code-wrap { position: relative; margin: 0.7rem 0 1rem; }
+    pre { margin: 0; background: var(--code-bg); color: var(--code-text); padding: 1rem 1.15rem; border-radius: 8px; overflow-x: auto; font-size: 0.84rem; line-height: 1.55; }
+    pre code { background: none; color: inherit; padding: 0; font-size: inherit; }
+    .copy-btn { position: absolute; top: 0.55rem; right: 0.55rem; background: #334155; color: #f8fafc; border: 1px solid #475569; border-radius: 6px; padding: 0.25rem 0.6rem; font-size: 0.76rem; cursor: pointer; }
+    .copy-btn:hover { background: #475569; }
+    table { width: 100%; border-collapse: collapse; margin: 0.75rem 0; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { background: #f8fafc; color: #0f172a; font-weight: 600; }
+    .badge-tier { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 5px; font-size: 0.76rem; font-weight: 700; color: #fff; }
+    .tier-S { background: var(--tier-s); } .tier-A { background: var(--tier-a); }
+    .tier-B { background: var(--tier-b); } .tier-C { background: var(--tier-c); }
+    .callout { background: #eff6ff; border-left: 4px solid var(--accent); padding: 0.85rem 1rem; border-radius: 0 8px 8px 0; font-size: 0.9rem; color: #1e3a8a; margin: 0.9rem 0; }
+    .step-badge { display: inline-block; background: #0f172a; color: #fff; width: 1.5rem; height: 1.5rem; text-align: center; line-height: 1.5rem; border-radius: 50%; font-size: 0.8rem; font-weight: 700; margin-right: 0.45rem; }
+    .cta-box { text-align: center; padding: 1.6rem; background: #f1f5f9; border: 1px solid var(--border); border-radius: 10px; }
+    .toast { position: fixed; bottom: 1.5rem; right: 1.5rem; background: #0f172a; color: #fff; padding: 0.6rem 1rem; border-radius: 8px; font-size: 0.85rem; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <div class="top-bar">
+        <div>
+          <h1>Author Submission Guide</h1>
+          <p class="subtitle">Mandatory artifact requirements, repository layout, and step-by-step instructions for indexing your paper in the Journal of Computer Artifacts (JCA).</p>
+        </div>
+        <div class="actions">
+          <a href="./index.html" class="btn-secondary">← Back to Index</a>
+          <a id="submit-btn-top" class="btn-primary" target="_blank" rel="noopener">Submit Artifact →</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- 1. Mandatory Requirements -->
+    <section class="card">
+      <h2>1. Mandatory Submission Requirements</h2>
+      <p>Every submission is automatically audited by GitHub Actions before indexing. Your repository must satisfy <strong>all</strong> of the following criteria at the locked commit or release tag:</p>
+      <table>
+        <thead>
+          <tr>
+            <th style="width:24%;">Requirement</th>
+            <th>Validation Rule</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Public GitHub Repo</strong></td>
+            <td>Hosted publicly on <code>github.com/owner/repo</code> with a clear open-source license (e.g., MIT, Apache-2.0, BSD-3-Clause).</td>
+          </tr>
+          <tr>
+            <td><strong>Immutable Snapshot</strong></td>
+            <td>Submissions must reference a specific <strong>Release Tag</strong> (e.g., <code>v1.0.0</code>) or <strong>40-character Commit SHA</strong>. JCA resolves and locks the exact commit SHA to prevent post-indexing tampering.</td>
+          </tr>
+          <tr>
+            <td><strong>Root Manifest</strong></td>
+            <td>A valid <code>jca-manifest.yaml</code> file at the repository root containing title, authors, subfield, abstract, and artifact paths.</td>
+          </tr>
+          <tr>
+            <td><strong>Complete Paper PDF</strong></td>
+            <td>A compiled paper PDF (<code>.pdf</code>) committed inside the repository at the path specified by <code>paper.pdf</code>.</td>
+          </tr>
+          <tr>
+            <td><strong>Runnable Source Code</strong></td>
+            <td>A non-empty code directory (<code>artifact.code_dir</code>) containing complete experiment implementations, plus an environment specification file (<code>artifact.env_file</code> such as <code>requirements.txt</code>, <code>environment.yml</code>, <code>Dockerfile</code>, or <code>Cargo.toml</code>).</td>
+          </tr>
+          <tr>
+            <td><strong>Raw Experiment Logs</strong></td>
+            <td>A non-empty directory (<code>artifact.logs_dir</code>) containing raw experimental records (CSV, JSON, TXT, metrics dumps) that directly back the tables and figures in the paper.</td>
+          </tr>
+          <tr>
+            <td><strong>SHA-256 Checksums</strong></td>
+            <td>A checksum file (<code>artifact.checksums</code>, e.g., <code>results/SHA256SUMS.txt</code>) containing valid standard 64-hex SHA-256 entries for your experiment logs.</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="callout">
+        <strong>Allowed CS Subfields (exact match required in <code>jca-manifest.yaml</code>):</strong><br />
+        <code>Systems &amp; Architecture</code> · <code>AI &amp; Machine Learning</code> · <code>Networking &amp; Distributed Systems</code> · <code>Robotics &amp; Embodied AI</code> · <code>Security &amp; Privacy</code> · <code>Software Engineering</code> · <code>Quantum Computing</code> · <code>Theory &amp; Algorithms</code>
+      </div>
+    </section>
+
+    <!-- 2. Step-by-Step Workflow -->
+    <section class="card">
+      <h2>2. Step-by-Step Submission Workflow</h2>
+
+      <h3><span class="step-badge">1</span>Organize Your Repository</h3>
+      <p>Keep your paper, source code, environment specification, and raw experiment logs cleanly separated. Recommended layout:</p>
+      <div class="code-wrap">
+        <pre><code>your-paper-repo/
+├── jca-manifest.yaml        # Required at repository root
+├── LICENSE                  # Open-source license
+├── requirements.txt         # Or Dockerfile / environment.yml
+├── paper/
+│   ├── main.pdf             # Required compiled paper
+│   └── main.tex             # Optional LaTeX source
+├── src/                     # Complete experiment &amp; plotting code
+└── results/
+    ├── logs/                # Raw CSV / JSON / TXT experimental outputs
+    └── SHA256SUMS.txt       # SHA-256 checksums of files in results/logs/</code></pre>
+      </div>
+
+      <h3><span class="step-badge">2</span>Generate SHA-256 Checksums for Experiment Logs</h3>
+      <p>Run the following command from your repository root to hash all raw experiment logs:</p>
+      <div class="code-wrap">
+        <button class="copy-btn" data-copy="cmd-sha">Copy</button>
+        <pre><code id="cmd-sha">find results/logs -type f | sort | xargs sha256sum &gt; results/SHA256SUMS.txt</code></pre>
+      </div>
+
+      <h3><span class="step-badge">3</span>Create <code>jca-manifest.yaml</code> at Repository Root</h3>
+      <p>Copy the template below and update the fields to match your repository paths:</p>
+      <div class="code-wrap">
+        <button class="copy-btn" data-copy="tpl-manifest">Copy YAML</button>
+        <pre><code id="tpl-manifest">title: "Your Paper Title"
+authors:
+  - name: "Alice Zhang"
+    affiliation: "University / Lab"
+    orcid: "0000-0000-0000-0000" # optional
+subfield: "Systems &amp; Architecture"
+license: "MIT"
+abstract: &gt;
+  One-paragraph technical summary of the problem, core method, and headline experimental results.
+paper:
+  pdf: "paper/main.pdf"
+  source: "paper/main.tex"        # optional
+artifact:
+  code_dir: "src"
+  env_file: "requirements.txt"
+  entry_cmd: "python src/run.py --seed 42"
+  logs_dir: "results/logs"
+  checksums: "results/SHA256SUMS.txt"</code></pre>
+      </div>
+
+      <h3><span class="step-badge">4</span>Commit, Push, and Lock a Release Tag</h3>
+      <p>Push your files to GitHub and create an immutable release tag (or copy your 40-character commit SHA via <code>git rev-parse HEAD</code>):</p>
+      <div class="code-wrap">
+        <button class="copy-btn" data-copy="cmd-tag">Copy</button>
+        <pre><code id="cmd-tag">git add jca-manifest.yaml results/SHA256SUMS.txt
+git commit -m "chore: prepare JCA artifact submission"
+git tag v1.0.0
+git push origin main --tags</code></pre>
+      </div>
+
+      <h3><span class="step-badge">5</span>Submit via the GitHub Issue Form</h3>
+      <p>Click <strong>Submit Artifact →</strong>, paste your repository URL, enter your Release Tag (e.g., <code>v1.0.0</code>) or Commit SHA, select your subfield, and submit the Issue.</p>
+
+      <h3><span class="step-badge">6</span>Automated Audit, Indexing &amp; Live Badge</h3>
+      <ul>
+        <li><strong>Automated Check (~30s):</strong> The JCA bot inspects your repository tree, manifest, and checksums, then posts a detailed <em>JCA Artifact Validation Report</em> on your Issue.</li>
+        <li><strong>Fixing Issues:</strong> If any check fails, push the fix to your repository, edit the Commit SHA / Tag in the Issue description if needed, and comment <code>/recheck</code> to re-run validation.</li>
+        <li><strong>Publication:</strong> Once all checks pass, the bot opens an indexing Pull Request. As soon as it is merged, your paper appears on the JCA portal.</li>
+        <li><strong>Updating an Indexed Paper:</strong> To release a revised version (<code>v2.0.0</code>), simply submit the same repository with the new tag — JCA updates the existing record while preserving its Artifact ID and star history.</li>
+        <li><strong>Add Your Live README Badge:</strong> After publication, click <strong>Copy Badge</strong> on your paper card and paste the Markdown into your repository's <code>README.md</code>. Your tier and star count update automatically every day.</li>
+      </ul>
+    </section>
+
+    <!-- 3. Ranking & Tiering Policy -->
+    <section class="card">
+      <h2>3. Transparent Grading &amp; Ranking Policy</h2>
+      <p>JCA replaces opaque editorial gatekeeping with strict deterministic artifact checks and transparent community GitHub Stars. Star counts, forks, 30-day growth deltas, and tiers are synced daily via the GitHub GraphQL API.</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Tier</th>
+            <th>Cold-Start Stage (&lt; 100 papers)</th>
+            <th>Mature Stage (&ge; 100 papers)</th>
+            <th>Meaning</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="badge-tier tier-S">Tier S</span></td>
+            <td>&ge; 500 Stars</td>
+            <td>Top 5% in Subfield</td>
+            <td>Landmark open computer science artifact</td>
+          </tr>
+          <tr>
+            <td><span class="badge-tier tier-A">Tier A</span></td>
+            <td>&ge; 100 Stars</td>
+            <td>Top 20% in Subfield</td>
+            <td>High-impact, widely adopted work</td>
+          </tr>
+          <tr>
+            <td><span class="badge-tier tier-B">Tier B</span></td>
+            <td>&ge; 20 Stars</td>
+            <td>Top 50% in Subfield</td>
+            <td>Rising community-recognized artifact</td>
+          </tr>
+          <tr>
+            <td><span class="badge-tier tier-C">Tier C</span></td>
+            <td>Verified &amp; Indexed</td>
+            <td>Remaining Indexed</td>
+            <td>Complete paper, code &amp; logs verified</td>
+          </tr>
+        </tbody>
+      </table>
+      <p><strong>Reproducibility Accountability:</strong> Any reader can click <em>Report Issue</em> on a paper card to open a public reproducibility ticket if submitted code or logs fail to match the paper claims.</p>
+    </section>
+
+    <div class="cta-box">
+      <p style="margin-top:0;font-weight:600;color:#0f172a;">Ready to index your computer science artifact?</p>
+      <a id="submit-btn-bottom" class="btn-primary" target="_blank" rel="noopener">Open Submission Form →</a>
+    </div>
+  </main>
+
+  <div class="toast" id="toast">Copied to clipboard</div>
+
+  <script>
+    const JOURNAL_REPO = "creativitysurvey/journal-of-computer-artifacts";
+    const submitUrl = `https://github.com/${JOURNAL_REPO}/issues/new?template=submit-paper.yml`;
+    document.getElementById("submit-btn-top").href = submitUrl;
+    document.getElementById("submit-btn-bottom").href = submitUrl;
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      setTimeout(() => el.classList.remove("show"), 2000);
+    }
+
+    document.addEventListener("click", e => {
+      const btn = e.target.closest(".copy-btn");
+      if (!btn) return;
+      const target = document.getElementById(btn.dataset.copy);
+      if (target) {
+        navigator.clipboard.writeText(target.textContent).then(() => showToast("Copied to clipboard"));
+      }
+    });
+  </script>
+</body>
+</html>
