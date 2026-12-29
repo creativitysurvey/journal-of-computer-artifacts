@@ -199,7 +199,7 @@ git push origin main --tags</code></pre>
         <p><strong>Prerequisite:</strong> Authenticate via <code>gh auth login</code> or export <code>GITHUB_TOKEN</code> (Classic PAT with <code>public_repo</code>, or Fine-grained PAT with <code>Issues: Read and write</code>).</p>
         <div class="code-wrap">
           <button class="copy-btn" data-copy="cmd-py">Copy</button>
-          <pre><code id="cmd-py">curl -fsSLO https://creativitysurvey.github.io/journal-of-computer-artifacts/submit_to_jca.py
+          <pre><code id="cmd-py">curl -fsSLO https://journal-of-computer-artifacts.github.io/submit_to_jca.py
 pip install -q requests PyYAML
 
 # Lock current HEAD commit, or pass a release tag (e.g., v1.0.0)
@@ -212,7 +212,7 @@ python3 submit_to_jca.py v1.0.0</code></pre>
         <div class="code-wrap">
           <button class="copy-btn" data-copy="cmd-gh">Copy</button>
           <pre><code id="cmd-gh">gh issue create \
-  --repo creativitysurvey/journal-of-computer-artifacts \
+  --repo journal-of-computer-artifacts/journal-of-computer-artifacts.github.io \
   --title "[Submission] Your Paper Title" \
   --body $'### Repository URL\nhttps://github.com/owner/repo\n\n### Commit SHA or Release Tag\nv1.0.0\n\n### Primary Subfield\nSystems &amp; Architecture'</code></pre>
         </div>
@@ -226,7 +226,7 @@ python3 submit_to_jca.py v1.0.0</code></pre>
   -H "Authorization: Bearer $GITHUB_TOKEN" \
   -H "Accept: application/vnd.github+json" \
   -H "X-GitHub-Api-Version: 2022-11-28" \
-  https://api.github.com/repos/creativitysurvey/journal-of-computer-artifacts/issues \
+  https://api.github.com/repos/journal-of-computer-artifacts/journal-of-computer-artifacts.github.io/issues \
   -d '{
     "title": "[Submission] Your Paper Title",
     "body": "### Repository URL\nhttps://github.com/owner/repo\n\n### Commit SHA or Release Tag\nv1.0.0\n\n### Primary Subfield\nSystems &amp; Architecture"
@@ -296,7 +296,7 @@ python3 submit_to_jca.py v1.0.0</code></pre>
   <div class="toast" id="toast">Copied to clipboard</div>
 
   <script>
-    const JOURNAL_REPO = "creativitysurvey/journal-of-computer-artifacts";
+    const JOURNAL_REPO = "journal-of-computer-artifacts/journal-of-computer-artifacts.github.io";
     const submitUrl = `https://github.com/${JOURNAL_REPO}/issues/new?template=submit-paper.yml`;
     document.getElementById("submit-btn-top").href = submitUrl;
     document.getElementById("submit-btn-panel").href = submitUrl;

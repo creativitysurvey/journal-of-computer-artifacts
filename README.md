@@ -2,8 +2,8 @@
 
 An open, GitHub-native computer science journal where every indexed paper ships with immutable source code, raw experiment logs, and SHA-256 checksums — ranked transparently by community GitHub Stars.
 
-- **Portal:** https://creativitysurvey.github.io/journal-of-computer-artifacts/
-- **Submit a Paper:** [Open a Submission Issue](https://github.com/creativitysurvey/journal-of-computer-artifacts/issues/new?template=submit-paper.yml)
+- **Portal:** https://journal-of-computer-artifacts.github.io/
+- **Submit a Paper:** [Open a Submission Issue](https://github.com/journal-of-computer-artifacts/journal-of-computer-artifacts.github.io/issues/new?template=submit-paper.yml)
 
 ## Submission Requirements
 

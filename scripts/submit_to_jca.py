@@ -9,7 +9,7 @@ from pathlib import Path
 import requests
 import yaml
 
-JCA_REPO = "creativitysurvey/journal-of-computer-artifacts"
+JCA_REPO = "journal-of-computer-artifacts/journal-of-computer-artifacts.github.io"
 
 
 def run(cmd: list[str]) -> str:
