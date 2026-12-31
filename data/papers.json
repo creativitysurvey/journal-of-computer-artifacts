@@ -1,4 +1,34 @@
 {
-  "updated_at": "",
-  "papers": []
+  "updated_at": "2026-12-31T01:14:27Z",
+  "papers": [
+    {
+      "id": "jca-2026-frozenecho",
+      "title": "FrozenEcho: Compactness-Aware Scene-Adaptive Prototype Scoring for Frozen 3D Occupancy Hosts",
+      "authors": [
+        "Wei Li"
+      ],
+      "subfield": "AI & Machine Learning",
+      "abstract": "Camera-based 3D semantic occupancy networks frequently misclassify open-world anomalies as rare in-distribution tail classes with high confidence. We propose FrozenEcho, a training-free, embedding-space, scene-adaptive out-of-distribution (OOD) scorer operating strictly on frozen occupancy hosts without modifying network weights or semantic predictions. FrozenEcho accumulates directional class anchors and training concentrations in one gradient-free streaming pass, constructs per-scene leave-one-out local prototypes via on-the-fly subtraction, and weights local misalignment by directional compactness with support-size gating. Across 1,323 OOD scenes spanning VAA-KITTI, VAA-KITTI-360, and zero-shot VAA-STU on three heterogeneous frozen hosts (SGN-S, CGFormer, and OccOoD-S Vision-RWKV) on NVIDIA A800 80GB hardware, FrozenEcho consistently outperforms all seven output-space and logit-space baselines across all five in-domain cells by +2.47 to +14.71 AuPRC_1.0 points (reaching #1 overall AuROC=65.47 on OccOoD-S), surpasses transplanted EchoOOD_frz on five of six cells (up to +8.34 points) while running 2.89x faster on SGN-S (17.37 ms median) with 4.84-9.59 KB of anchor storage, and preserves bit-identical closed-set occupancy.",
+      "license": "MIT",
+      "repo": "creativitysurvey/frozenecho",
+      "repo_url": "https://github.com/creativitysurvey/frozenecho",
+      "commit_sha": "e928df1372f6f09a328ba090c6af99f25063799a",
+      "ref": "v1.0.0",
+      "paper_pdf": "paper/FrozenEcho_filled.pdf",
+      "code_dir": "frozenecho_suite",
+      "env_file": "requirements.txt",
+      "logs_dir": "results/logs",
+      "checksums": "results/SHA256SUMS.txt",
+      "entry_cmd": "python scripts/run_stage1b_sgn_vaakitti.py --stage eval",
+      "submission_issue": 1,
+      "indexed_at": "2026-12-31T01:14:27Z",
+      "updated_at": "2026-12-31T01:14:27Z",
+      "stars": 0,
+      "forks": 0,
+      "stars_30d_delta": 0,
+      "pushed_at": "2026-12-31T00:54:46Z",
+      "tier": "C",
+      "status": "active"
+    }
+  ]
 }
