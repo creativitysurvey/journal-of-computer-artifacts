@@ -55,7 +55,7 @@ jobs:
           git config user.name "jca-bot"
           git config user.email "jca-bot@users.noreply.github.com"
           git checkout -B "$BRANCH"
-          git add data/papers.json
+          git add data/papers.json site/badges/
           git commit -m "index: add ${PAPER_ID} (#${{ github.event.issue.number }})"
           git push -f origin "$BRANCH"
 
