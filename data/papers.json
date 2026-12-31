@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-31T01:14:27Z",
+  "updated_at": "2026-12-31T01:53:43Z",
   "papers": [
     {
       "id": "jca-2026-frozenecho",
@@ -28,7 +28,8 @@
       "stars_30d_delta": 0,
       "pushed_at": "2026-12-31T00:54:46Z",
       "tier": "C",
-      "status": "active"
+      "status": "active",
+      "archived": false
     }
   ]
 }
