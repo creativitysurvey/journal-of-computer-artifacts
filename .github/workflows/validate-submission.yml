@@ -43,7 +43,7 @@ jobs:
           META_OUT: submission_meta.json
         run: python scripts/validate.py
 
-      - name: Open Indexing PR on Success
+      - name: Open & Auto-Merge Indexing PR on Success
         if: steps.check.outcome == 'success'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -63,12 +63,22 @@ jobs:
             --base main \
             --head "$BRANCH" \
             --title "Index: ${TITLE} (${PAPER_ID})" \
-            --body "Automated submission validation passed for #${{ github.event.issue.number }}. Merging this PR publishes the artifact to JCA." \
+            --body "Automated submission validation passed for #${{ github.event.issue.number }}." \
             2>/dev/null || gh pr view "$BRANCH" --json url -q .url)
+
+          sleep 3
+          gh pr merge "$PR_URL" --squash --delete-branch \
+            || gh pr merge "$PR_URL" --auto --squash --delete-branch
+
           echo "" >> validation_report.md
-          echo "Pull Request: ${PR_URL}" >> validation_report.md
+          echo "Pull Request (auto-merged): ${PR_URL}" >> validation_report.md
+          echo "The JCA site will redeploy automatically in ~30 seconds." >> validation_report.md
 
       - name: Post Validation Report to Issue
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh issue comment "${{ github.event.issue.number }}" --body-file validation_report.md
+        run: |
+          gh issue comment "${{ github.event.issue.number }}" --body-file validation_report.md
+          if [ "${{ steps.check.outcome }}" = "success" ]; then
+            gh issue close "${{ github.event.issue.number }}" --reason completed
+          fi
