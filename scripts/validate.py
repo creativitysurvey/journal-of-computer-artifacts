@@ -253,7 +253,7 @@ def main() -> int:
     else:
         db["papers"].append(entry)
 
-        db["updated_at"] = now_iso
+    db["updated_at"] = now_iso
     db_path.write_text(json.dumps(db, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     tier_colors = {"S": "d97706", "A": "059669", "B": "2563eb", "C": "64748b"}
