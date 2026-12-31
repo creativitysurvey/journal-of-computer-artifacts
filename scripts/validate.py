@@ -253,8 +253,22 @@ def main() -> int:
     else:
         db["papers"].append(entry)
 
-    db["updated_at"] = now_iso
+        db["updated_at"] = now_iso
     db_path.write_text(json.dumps(db, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    tier_colors = {"S": "d97706", "A": "059669", "B": "2563eb", "C": "64748b"}
+    badges_dir = Path("site/badges")
+    badges_dir.mkdir(parents=True, exist_ok=True)
+    badge = {
+        "schemaVersion": 1,
+        "label": "JCA",
+        "message": f"Tier {entry['tier']} | ★ {stars} | Code & Logs",
+        "color": tier_colors.get(entry["tier"], "64748b"),
+    }
+    (badges_dir / f"{paper_id}.json").write_text(
+        json.dumps(badge, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+
     meta_out.write_text(json.dumps({"id": paper_id, "title": title, "repo": repo_full}, ensure_ascii=False), encoding="utf-8")
 
     write_report(report_path, True, checks, [], paper_id=paper_id)
