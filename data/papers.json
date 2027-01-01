@@ -1,5 +1,5 @@
 {
-  "updated_at": "2027-01-01T15:38:26Z",
+  "updated_at": "2027-01-01T17:27:29Z",
   "papers": [
     {
       "id": "jca-2026-frozenecho",
@@ -42,21 +42,21 @@
       "license": "MIT",
       "repo": "creativitysurvey/jam-icp",
       "repo_url": "https://github.com/creativitysurvey/jam-icp",
-      "commit_sha": "62017aa31017c27f86423a711ea26615a2395fbb",
-      "ref": "62017aa31017c27f86423a711ea26615a2395fbb",
+      "commit_sha": "92eed5d75dca4cf18c5a47b7ae17662e7486ccd2",
+      "ref": "92eed5d75dca4cf18c5a47b7ae17662e7486ccd2",
       "paper_pdf": "paper/paper.pdf",
       "code_dir": "src",
       "env_file": "requirements.txt",
       "logs_dir": "results/logs",
       "checksums": "results/SHA256SUMS.txt",
       "entry_cmd": "bash run_all.sh",
-      "submission_issue": 6,
+      "submission_issue": 8,
       "indexed_at": "2027-01-01T05:13:32Z",
-      "updated_at": "2027-01-01T15:38:26Z",
+      "updated_at": "2027-01-01T17:27:29Z",
       "stars": 0,
       "forks": 0,
       "stars_30d_delta": 0,
-      "pushed_at": "2027-01-01T15:37:48Z",
+      "pushed_at": "2027-01-01T17:27:10Z",
       "tier": "C",
       "ae_status": "pending",
       "status": "active"
