@@ -51,6 +51,17 @@
     .links a, .links button { border: 1px solid var(--border); background: #f8fafc; color: #1e293b; text-decoration: none; padding: 0.28rem 0.6rem; border-radius: 6px; cursor: pointer; font-size: 0.8rem; }
     .links a:hover, .links button:hover { background: #e2e8f0; }
     .empty { text-align: center; padding: 3rem 1rem; color: var(--muted); background: var(--card); border: 1px dashed var(--border); border-radius: 10px; }
+    .tag-ae { background: #dbeafe; color: #1e40af; font-weight: 600; }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); display: none; align-items: center; justify-content: center; padding: 1rem; z-index: 1000; }
+    .modal-backdrop.open { display: flex; }
+    .modal { background: var(--card); border-radius: 12px; max-width: 820px; width: 100%; max-height: 85vh; overflow: auto; padding: 1.35rem 1.5rem; box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25); }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.7rem; margin-bottom: 1rem; }
+    .modal-head h3 { margin: 0; font-size: 1.1rem; }
+    .modal-close { border: 1px solid var(--border); background: #f8fafc; border-radius: 6px; padding: 0.25rem 0.6rem; cursor: pointer; font-size: 0.85rem; }
+    .ae-meta { display: flex; flex-wrap: wrap; gap: 0.5rem; font-size: 0.82rem; color: var(--muted); margin-bottom: 0.9rem; }
+    .ae-table { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
+    .ae-table th, .ae-table td { text-align: left; padding: 0.45rem 0.55rem; border-bottom: 1px solid var(--border); }
+    .ae-table th { background: #f8fafc; font-weight: 600; }
     .toast { position: fixed; bottom: 1.5rem; right: 1.5rem; background: #0f172a; color: #fff; padding: 0.6rem 1rem; border-radius: 8px; font-size: 0.85rem; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
     .toast.show { opacity: 1; }
   </style>
@@ -61,7 +72,7 @@
       <div class="top-bar">
         <div>
           <h1>Journal of Computer Artifacts (JCA)</h1>
-          <p class="subtitle">An open, GitHub-native computer science journal. Every indexed paper ships with immutable source code, raw experiment logs, and SHA-256 checksums — ranked transparently by community stars.</p>
+          <p class="subtitle">An open, GitHub-native computer science journal. Every indexed paper ships with immutable source code, raw experiment logs, and SHA-256 checksums — graded by automated reproduction &amp; review, and ranked transparently by community stars.</p>
         </div>
         <div class="header-actions">
           <a href="./guide.html" class="btn-secondary">Submission Guide</a>
@@ -105,6 +116,16 @@
     <div class="list" id="paper-list"></div>
   </main>
 
+  <div class="modal-backdrop" id="ae-modal" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="ae-modal-title">Automated Artifact Evaluation Report</h3>
+        <button class="modal-close" id="ae-modal-close">Close</button>
+      </div>
+      <div id="ae-modal-body">Loading...</div>
+    </div>
+  </div>
+
   <div class="toast" id="toast">Copied to clipboard</div>
 
   <script>
@@ -141,6 +162,59 @@
       return `@article{${p.id.replace(/[^a-zA-Z0-9]/g, "_")},\n  title={${p.title}},\n  author={${p.authors.join(" and ")}},\n  journal={Journal of Computer Artifacts (JCA)},\n  year={${year}},\n  url={${p.repo_url}/tree/${p.commit_sha}}\n}`;
     }
 
+    function openAeModal(p) {
+      const modal = document.getElementById("ae-modal");
+      const titleEl = document.getElementById("ae-modal-title");
+      const bodyEl = document.getElementById("ae-modal-body");
+      titleEl.textContent = `AE Report — ${p.id}`;
+      bodyEl.innerHTML = "Loading deterministic AE comparison report...";
+      modal.classList.add("open");
+
+      fetch(`./${p.ae_report}`)
+        .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(rep => {
+          const rows = [];
+          (rep.comparisons || []).forEach(c => {
+            (c.details || []).forEach(d => {
+              const diff = d.exact || c.format === "sha256"
+                ? "exact"
+                : (d.abs_diff != null ? `abs=${Number(d.abs_diff).toPrecision(3)}` : esc(d.reason || ""));
+              rows.push(`<tr>
+                <td><code>${esc(c.name)}</code></td>
+                <td><code>${esc(d.metric)}</code></td>
+                <td><code>${esc(String(d.first_party ?? "").slice(0, 20))}</code></td>
+                <td><code>${esc(String(d.second_party ?? "").slice(0, 20))}</code></td>
+                <td>${diff}</td>
+                <td>${d.passed ? "✅ Pass" : "❌ Fail"}</td>
+              </tr>`);
+            });
+          });
+          bodyEl.innerHTML = `
+            <div class="ae-meta">
+              <span class="tag tag-ae">Status: ${esc((rep.status || "").toUpperCase())}</span>
+              <span class="tag">Env: ${esc(rep.env_type || "n/a")}</span>
+              <span class="tag">Hardware: ${esc(rep.hardware || "n/a")}</span>
+              <span class="tag">Runner: ${esc(rep.runner_type || rep.runner_environment || "unknown")}</span>
+              <span class="tag">Reproducer: ${esc(rep.reproducer_type || "author")}</span>
+              <span class="tag">Duration: ${esc(rep.duration_seconds)}s</span>
+              ${rep.gpu_info ? `<span class="tag">GPU: ${esc(rep.gpu_info)}</span>` : ""}
+            </div>
+            <p style="font-size:0.84rem;color:var(--muted);margin-top:0;">
+              Commit: <code>${esc((rep.commit_sha || "").slice(0, 12))}</code> ·
+              Stripped before run: <code>${esc((rep.stripped_paths || []).join(", "))}</code>
+              ${rep.verified_run_url ? ` · <a href="${esc(rep.verified_run_url)}" target="_blank" rel="noopener">Actions Run ↗</a>` : ""}
+            </p>
+            <table class="ae-table">
+              <thead><tr><th>Rule</th><th>Metric</th><th>First-Party</th><th>Second-Party</th><th>Diff</th><th>Result</th></tr></thead>
+              <tbody>${rows.join("") || '<tr><td colspan="6">No comparison rows.</td></tr>'}</tbody>
+            </table>
+          `;
+        })
+        .catch(() => {
+          bodyEl.innerHTML = `<p>Failed to load AE report at <code>${esc(p.ae_report)}</code>.</p>`;
+        });
+    }
+
     function render() {
       const q = state.q.toLowerCase();
       let items = allPapers.filter(p => p.status !== "unavailable");
@@ -170,6 +244,9 @@
         const treeBase = `${p.repo_url}/tree/${p.commit_sha}`;
         const blobBase = `${p.repo_url}/blob/${p.commit_sha}`;
         const reportUrl = `https://github.com/${JOURNAL_REPO}/issues/new?title=${encodeURIComponent(`[Reproducibility] ${p.id}`)}&body=${encodeURIComponent(`Reporting reproducibility issue for **${p.title}** (${p.repo}@${p.commit_sha.slice(0, 12)}):\n\n`)}`;
+        const aeTag = p.ae_status === "passed"
+          ? `<span class="tag tag-ae">AE Passed${p.ae_runner_type ? ` · ${esc(p.ae_runner_type)}` : ""}</span>`
+          : "";
         return `
           <article class="card" id="${esc(p.id)}">
             <div class="card-head">
@@ -186,6 +263,7 @@
             <div class="meta">
               <span class="tag">${esc(p.subfield)}</span>
               <span class="tag">${esc(p.license)}</span>
+              ${aeTag}
               ${esc(p.authors.join(", "))} · <code>${esc(p.repo)}</code>
             </div>
             <p class="abstract">${esc(p.abstract)}</p>
@@ -194,6 +272,7 @@
               <a href="${esc(treeBase + "/" + p.code_dir)}" target="_blank" rel="noopener">💻 Code</a>
               <a href="${esc(treeBase + "/" + p.logs_dir)}" target="_blank" rel="noopener">📊 Logs</a>
               <a href="${esc(blobBase + "/" + p.checksums)}" target="_blank" rel="noopener">🔒 SHA-256</a>
+              ${p.ae_report ? `<button data-action="ae" data-id="${esc(p.id)}">🔬 AE Report</button>` : ""}
               <button data-action="badge" data-id="${esc(p.id)}">Copy Badge</button>
               <button data-action="bib" data-id="${esc(p.id)}">Copy BibTeX</button>
               <a href="${esc(reportUrl)}" target="_blank" rel="noopener" style="margin-left:auto;color:#b91c1c;">Report Issue</a>
@@ -202,6 +281,13 @@
         `;
       }).join("");
     }
+
+    document.getElementById("ae-modal-close").addEventListener("click", () => {
+      document.getElementById("ae-modal").classList.remove("open");
+    });
+    document.getElementById("ae-modal").addEventListener("click", e => {
+      if (e.target.id === "ae-modal") e.target.classList.remove("open");
+    });
 
     document.addEventListener("click", e => {
       const btn = e.target.closest("button");
@@ -216,6 +302,9 @@
         btn.classList.add("active");
         state.tier = btn.dataset.tier;
         render();
+      } else if (btn.dataset.action === "ae") {
+        const p = allPapers.find(x => x.id === btn.dataset.id);
+        if (p && p.ae_report) openAeModal(p);
       } else if (btn.dataset.action === "badge") {
         const p = allPapers.find(x => x.id === btn.dataset.id);
         if (p) copyText(badgeMarkdown(p), "README badge Markdown copied");
@@ -235,11 +324,13 @@
         const active = allPapers.filter(p => p.status !== "unavailable");
         const tierS = active.filter(p => p.tier === "S").length;
         const tierA = active.filter(p => p.tier === "A").length;
+        const tierB = active.filter(p => p.tier === "B").length;
         const synced = db.updated_at ? db.updated_at.slice(0, 10) : "Not synced yet";
         document.getElementById("stats").innerHTML = `
           <span>Indexed Artifacts: <strong>${active.length}</strong></span>
           <span>Tier S: <strong>${tierS}</strong></span>
           <span>Tier A: <strong>${tierA}</strong></span>
+          <span>Tier B (AE): <strong>${tierB}</strong></span>
           <span>Last Star Sync: <strong>${esc(synced)}</strong></span>
         `;
         render();

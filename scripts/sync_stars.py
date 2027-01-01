@@ -2,7 +2,6 @@
 import json
 import os
 import sys
-from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -39,42 +38,24 @@ def fetch_batch(repos: list[tuple[str, str, str]]) -> dict[str, dict | None]:
     return {pid: data.get(f"r{idx}") for idx, (pid, _, _) in enumerate(repos)}
 
 
-def pct_to_tier(pct: float) -> str:
-    if pct < 0.05:
-        return "S"
-    if pct < 0.20:
-        return "A"
-    if pct < 0.50:
-        return "B"
-    return "C"
-
-
-def assign_tiers(papers: list[dict]) -> None:
-    active = [p for p in papers if p.get("status") == "active"]
-    total = len(active)
-
-    if total < 100:
-        for p in active:
-            s = p["stars"]
-            p["tier"] = "S" if s >= 500 else "A" if s >= 100 else "B" if s >= 20 else "C"
-        return
-
-    by_field: dict[str, list[dict]] = defaultdict(list)
-    for p in active:
-        by_field[p["subfield"]].append(p)
-
-    global_sorted = sorted(active, key=lambda x: x["stars"], reverse=True)
-    global_rank = {p["id"]: i / total for i, p in enumerate(global_sorted)}
-
-    for _, group in by_field.items():
-        if len(group) < 10:
-            for p in group:
-                p["tier"] = pct_to_tier(global_rank[p["id"]])
-        else:
-            ordered = sorted(group, key=lambda x: x["stars"], reverse=True)
-            n = len(ordered)
-            for i, p in enumerate(ordered):
-                p["tier"] = pct_to_tier(i / n)
+def format_badge(p: dict) -> dict:
+    tier = p.get("tier", "C")
+    stars = int(p.get("stars", 0))
+    ae_status = p.get("ae_status", "")
+    if tier == "S":
+        detail = "Human Verified"
+    elif tier == "A":
+        detail = "LLM Reviewed + AE"
+    elif tier == "B" or ae_status == "passed":
+        detail = "AE Passed"
+    else:
+        detail = "Code & Logs"
+    return {
+        "schemaVersion": 1,
+        "label": "JCA",
+        "message": f"Tier {tier} | {detail} | ★ {stars}",
+        "color": TIER_COLORS.get(tier, "64748b"),
+    }
 
 
 def load_30d_baseline(history_dir: Path, today: datetime) -> dict[str, int]:
@@ -135,21 +116,14 @@ def main() -> int:
         p["archived"] = bool(info.get("isArchived"))
         prev = baseline_30d.get(p["id"], stars)
         p["stars_30d_delta"] = max(0, stars - prev)
+        p.setdefault("tier", "C")
         snapshot[p["id"]] = stars
-
-    assign_tiers(papers)
 
     today_file = history_dir / f"{now.strftime('%Y-%m-%d')}.json"
     today_file.write_text(json.dumps(snapshot, indent=2) + "\n", encoding="utf-8")
 
     for p in papers:
-        tier = p.get("tier", "C")
-        badge = {
-            "schemaVersion": 1,
-            "label": "JCA",
-            "message": f"Tier {tier} | ★ {p['stars']} | Code & Logs",
-            "color": TIER_COLORS.get(tier, "64748b"),
-        }
+        badge = format_badge(p)
         (badges_dir / f"{p['id']}.json").write_text(
             json.dumps(badge, ensure_ascii=False) + "\n", encoding="utf-8"
         )

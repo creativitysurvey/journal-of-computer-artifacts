@@ -244,47 +244,81 @@ python3 submit_to_jca.py v1.0.0</code></pre>
       </ul>
     </section>
 
-    <!-- 3. Ranking & Tiering Policy -->
+    <!-- 3. Automated Artifact Evaluation (Tier B) -->
     <section class="card">
-      <h2>3. Transparent Grading &amp; Ranking Policy</h2>
-      <p>JCA replaces opaque editorial gatekeeping with strict deterministic artifact checks and transparent community GitHub Stars. Star counts, forks, 30-day growth deltas, and tiers are synced daily via the GitHub GraphQL API.</p>
+      <h2>3. Automated Artifact Evaluation (Tier B, Zero-LLM)</h2>
+      <p>To upgrade an indexed <strong>Tier C</strong> paper to <strong>Tier B</strong>, authors supply a reproducible execution environment (with datasets pre-baked or mounted read-only) and run JCA's official deterministic reusable workflow on submitter-provided compute (GitHub free CPU runner, GitHub Larger GPU runner, or a self-hosted / rented cloud GPU runner registered to your paper repository with <code>--ephemeral</code>).</p>
+      <ol>
+        <li><strong>Declare <code>ae:</code> in <code>jca-manifest.yaml</code>:</strong> Specify <code>env.type</code> (<code>dockerfile</code>, <code>docker_image</code> pinned by <code>@sha256:...</code>, or <code>python_venv</code>), <code>run_cmd</code> writing outputs to <code>$JCA_OUT_DIR</code>, and deterministic <code>compare</code> rules (<code>sha256</code>, <code>json</code>, or <code>csv</code>). Before running <code>run_cmd</code>, JCA strips <code>.git</code> and all first-party logs and runs containers with <code>--network none</code>.</li>
+        <li><strong>Add <code>.github/workflows/jca-ae.yml</code> in your paper repository:</strong>
+          <div class="code-wrap">
+            <button class="copy-btn" data-copy="tpl-ae-wf">Copy YAML</button>
+            <pre><code id="tpl-ae-wf">name: JCA Automated AE
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit_sha:
+        required: true
+        type: string
+      runner_label:
+        default: "ubuntu-latest"   # or your GitHub Larger GPU / self-hosted label
+        type: string
+
+jobs:
+  jca_ae:
+    uses: journal-of-computer-artifacts/journal-of-computer-artifacts.github.io/.github/workflows/ae-reusable.yml@main
+    with:
+      commit_sha: ${{ inputs.commit_sha }}
+      runner_label: ${{ inputs.runner_label }}</code></pre>
+          </div>
+        </li>
+        <li><strong>Trigger JCA Verification:</strong> After the Actions run succeeds, comment on your JCA submission Issue:
+          <div class="code-wrap">
+            <button class="copy-btn" data-copy="cmd-verify-ae">Copy</button>
+            <pre><code id="cmd-verify-ae">/verify-ae https://github.com/owner/repo/actions/runs/&lt;run_id&gt;</code></pre>
+          </div>
+          JCA automatically audits the run's workflow provenance, downloads <code>jca-ae-report</code>, verifies the report hash &amp; locked Commit SHA, publishes the transparent <code>AE Report</code>, and upgrades the paper to <strong>Tier B</strong>.
+        </li>
+      </ol>
+    </section>
+
+    <!-- 4. Grading & Ranking Policy -->
+    <section class="card">
+      <h2>4. Transparent Grading &amp; Ranking Policy</h2>
+      <p>JCA decouples <strong>verification &amp; review tiers</strong> from <strong>community star rankings</strong>. Star counts, forks, and 30-day growth deltas are synced daily for Trending / All-Time sorting, while Tiers strictly reflect completed review stages:</p>
       <table>
         <thead>
           <tr>
             <th>Tier</th>
-            <th>Cold-Start Stage (&lt; 100 papers)</th>
-            <th>Mature Stage (&ge; 100 papers)</th>
+            <th>Verification Stage</th>
             <th>Meaning</th>
           </tr>
         </thead>
         <tbody>
           <tr>
             <td><span class="badge-tier tier-S">Tier S</span></td>
-            <td>&ge; 500 Stars</td>
-            <td>Top 5% in Subfield</td>
-            <td>Landmark open computer science artifact</td>
+            <td>Tier A + Open Human Peer Review / Independent Replication</td>
+            <td>Community &amp; expert-verified landmark computer artifact</td>
           </tr>
           <tr>
             <td><span class="badge-tier tier-A">Tier A</span></td>
-            <td>&ge; 100 Stars</td>
-            <td>Top 20% in Subfield</td>
-            <td>High-impact, widely adopted work</td>
+            <td>Tier B + Structured LLM Peer Review Passed</td>
+            <td>Reproducible artifact vetted for rigor &amp; contribution</td>
           </tr>
           <tr>
             <td><span class="badge-tier tier-B">Tier B</span></td>
-            <td>&ge; 20 Stars</td>
-            <td>Top 50% in Subfield</td>
-            <td>Rising community-recognized artifact</td>
+            <td>Tier C + Zero-LLM Automated AE Passed</td>
+            <td>Code executed in isolated environment &amp; matched first-party logs</td>
           </tr>
           <tr>
             <td><span class="badge-tier tier-C">Tier C</span></td>
-            <td>Verified &amp; Indexed</td>
-            <td>Remaining Indexed</td>
-            <td>Complete paper, code &amp; logs verified</td>
+            <td>Submitted &amp; Static Audit Passed</td>
+            <td>Complete paper, code, raw logs &amp; SHA-256 locked to Commit SHA</td>
           </tr>
         </tbody>
       </table>
-      <p><strong>Reproducibility Accountability:</strong> Any reader can click <em>Report Issue</em> on a paper card to open a public reproducibility ticket if submitted code or logs fail to match the paper claims.</p>
+      <p><strong>Reproducibility Accountability:</strong> Any reader can inspect a paper's <em>AE Report</em> or click <em>Report Issue</em> to open a public reproducibility ticket if submitted code or logs fail to match the paper claims.</p>
     </section>
 
     <div class="cta-box">

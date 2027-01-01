@@ -5,9 +5,10 @@ on:
     branches: [main]
     paths:
       - "data/papers.json"
+      - "data/ae/**"
       - "site/**"
   workflow_run:
-    workflows: ["Sync Stars & Tiers", "Validate Submission"]
+    workflows: ["Sync Stars & Tiers", "Validate Submission", "Verify Artifact Evaluation"]
     types: [completed]
   workflow_dispatch:
 
@@ -32,9 +33,12 @@ jobs:
 
       - name: Assemble Static Bundle
         run: |
-          mkdir -p _dist/data
+          mkdir -p _dist/data/ae
           cp -r site/* _dist/
           cp data/papers.json _dist/data/papers.json
+          if [ -d data/ae ]; then
+            cp -r data/ae/* _dist/data/ae/ 2>/dev/null || true
+          fi
 
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

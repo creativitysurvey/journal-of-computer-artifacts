@@ -1,0 +1,85 @@
+name: Verify Artifact Evaluation
+
+on:
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      paper_id:
+        description: "JCA Artifact ID (e.g. jca-2026-frozenecho)"
+        required: true
+        type: string
+      run_url:
+        description: "GitHub Actions run URL of JCA Official Automated AE"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  verify:
+    if: |
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '/verify-ae'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - run: pip install -r scripts/requirements.txt
+
+      - name: Verify AE Run & Promote Tier B
+        id: verify_ae
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          PAPER_ID: ${{ github.event.inputs.paper_id }}
+          AE_RUN_URL: ${{ github.event.inputs.run_url }}
+          REPORT_PATH: ae_verification_report.md
+          META_OUT: ae_verify_meta.json
+        run: python scripts/verify_ae.py
+
+      - name: Open & Auto-Merge Tier B Promotion PR
+        if: steps.verify_ae.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PAPER_ID=$(python -c "import json; print(json.load(open('ae_verify_meta.json'))['id'])")
+          NEW_TIER=$(python -c "import json; print(json.load(open('ae_verify_meta.json'))['new_tier'])")
+          BRANCH="ae/verify-${PAPER_ID}-${{ github.run_id }}"
+
+          git config user.name "jca-bot"
+          git config user.email "jca-bot@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add data/papers.json data/ae/ site/badges/
+          git commit -m "ae: verify ${PAPER_ID} -> Tier ${NEW_TIER}"
+          git push -f origin "$BRANCH"
+
+          PR_URL=$(gh pr create \
+            --base main \
+            --head "$BRANCH" \
+            --title "AE Verified: ${PAPER_ID} (Tier ${NEW_TIER})" \
+            --body "Automated Artifact Evaluation provenance verified for ${PAPER_ID}." \
+            2>/dev/null || gh pr view "$BRANCH" --json url -q .url)
+
+          sleep 3
+          gh pr merge "$PR_URL" --squash --delete-branch \
+            || gh pr merge "$PR_URL" --auto --squash --delete-branch
+
+          echo "" >> ae_verification_report.md
+          echo "Pull Request (auto-merged): ${PR_URL}" >> ae_verification_report.md
+          echo "The JCA portal and badge will update automatically in ~30 seconds." >> ae_verification_report.md
+
+      - name: Post Verification Report to Issue
+        if: github.event_name == 'issue_comment'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh issue comment "${{ github.event.issue.number }}" --body-file ae_verification_report.md

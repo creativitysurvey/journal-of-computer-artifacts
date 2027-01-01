@@ -19,3 +19,34 @@ artifact:
   entry_cmd: "python src/run.py --seed 42"
   logs_dir: "results/logs"        # raw experiment logs directory
   checksums: "results/SHA256SUMS.txt"
+
+# Optional: Deterministic Automated Artifact Evaluation (Tier B, zero-LLM)
+ae:
+  env:
+    # Supported types: "dockerfile" | "docker_image" | "python_venv"
+    type: "dockerfile"
+    dockerfile: "Dockerfile"
+    # context: "."
+    # If type == "docker_image" (immutable digest required; datasets may be pre-baked inside):
+    # image: "ghcr.io/owner/repo@sha256:0123456789abcdef..."
+    # If type == "python_venv" (ideal for container-hosted cloud GPUs without Docker-in-Docker):
+    # requirements: "requirements.txt"
+    # system_site_packages: false
+  hardware: "cpu"                 # "cpu" | "gpu"
+  timeout_minutes: 30             # max 30 for cpu, max 180 for gpu
+  # datasets: ["vaa-kitti"]       # optional read-only host dataset mounts (/datasets/<name>:ro)
+  run_cmd: "python src/run.py --seed 42 --out $JCA_OUT_DIR"
+  compare:
+    - name: "main_metrics"
+      first_party: "results/logs/metrics.json"  # must be covered by artifact.checksums
+      second_party: "metrics.json"              # path relative to $JCA_OUT_DIR
+      format: "json"                            # "sha256" | "json" | "csv"
+      metrics:
+        - key: "summary.accuracy"
+          atol: 0.005                           # platform cap <= 0.05
+          rtol: 0.01                            # platform cap <= 0.05
+    # Example exact byte-for-byte check:
+    # - name: "exact_trace"
+    #   first_party: "results/logs/trace.csv"
+    #   second_party: "trace.csv"
+    #   format: "sha256"
