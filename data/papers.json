@@ -1,5 +1,5 @@
 {
-  "updated_at": "2027-01-01T17:27:29Z",
+  "updated_at": "2027-01-01T17:42:32Z",
   "papers": [
     {
       "id": "jca-2026-frozenecho",
@@ -52,14 +52,21 @@
       "entry_cmd": "bash run_all.sh",
       "submission_issue": 8,
       "indexed_at": "2027-01-01T05:13:32Z",
-      "updated_at": "2027-01-01T17:27:29Z",
+      "updated_at": "2027-01-01T17:42:32Z",
       "stars": 0,
       "forks": 0,
       "stars_30d_delta": 0,
       "pushed_at": "2027-01-01T17:27:10Z",
-      "tier": "C",
-      "ae_status": "pending",
-      "status": "active"
+      "tier": "B",
+      "ae_status": "passed",
+      "status": "active",
+      "ae_run_url": "https://github.com/creativitysurvey/jam-icp/actions/runs/53173171603",
+      "ae_runner_type": "github-hosted",
+      "ae_reproducer_type": "author",
+      "ae_env_type": "python_venv",
+      "ae_hardware": "cpu",
+      "ae_verified_at": "2027-01-01T17:42:32Z",
+      "ae_report": "data/ae/jca-2027-jam-icp.json"
     }
   ]
 }
