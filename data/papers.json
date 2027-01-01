@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-31T05:40:17Z",
+  "updated_at": "2027-01-01T05:13:32Z",
   "papers": [
     {
       "id": "jca-2026-frozenecho",
@@ -30,6 +30,35 @@
       "tier": "C",
       "status": "active",
       "archived": false
+    },
+    {
+      "id": "jca-2027-jam-icp",
+      "title": "Jointly Adaptive Manifold Inductive Conformal Prediction for Distribution-to-Distribution Regression",
+      "authors": [
+        "Wei Li"
+      ],
+      "subfield": "AI & Machine Learning",
+      "abstract": "Conformal distribution-to-distribution regression (DDR) builds uncertainty sets for density-valued outputs, yet linear Fourier ellipsoids violate positivity and normalization on [0,1] and collapse under shift. We introduce Jointly Adaptive Manifold Inductive Conformal Prediction (JAM-ICP), a single-fit framework encoding empirical outputs into a Sobolev-regularized exponential-family log-density chart and decoding calibrated ellipsoids diffeomorphically onto strictly positive, unit-integral densities on [0,1]. With any base DDR predictor frozen (zero test-time refits), JAM-ICP multiplicatively combines group-stratified Gaussian-kernel k-NN localization, bounded unlabeled covariate-shift ratios, causal recency decay, and online Adaptive Conformal Inference (ACI). Across six held-out experiments on two synthetic and two reconstructed public benchmarks (Zillow house prices, UN mortality), four predictors, and three coupling regimes, manifold calibration raises strict density validity from 0% to 100%, widening exchangeable L₁ envelopes 1.35×–5.4× across global and localized variants (1.87×–5.08× for JAM-ICP) at ≈ 28–39 ms/query added CPU latency (R=4). Under joint shift and abrupt changepoints (target 0.90), where linear baselines drop to 0.314–0.335, JAM-ICP reaches 0.800–0.806 (below target via the ≈ 100-step ACI telescoping plateau, with 28.7%–30.7% vacuous sets); a simpler global shift–drift manifold variant reaches 0.800–0.802 (24.3%–26.3% vacuous), while JAM-ICP narrows non-vacuous envelopes 9.5%–12.0%. Under exchangeability, global manifold calibration matches Beta–Binomial theory (KS=0.045–0.107) and stays sharper at d₀=20, while weighted-L₂ embeddings match 2-Wasserstein and RBF MMD accuracy at far lower latency.",
+      "license": "MIT",
+      "repo": "creativitysurvey/jam-icp",
+      "repo_url": "https://github.com/creativitysurvey/jam-icp",
+      "commit_sha": "f584e1813959986e79efd17bbbf203a4e5bc9836",
+      "ref": "f584e1813959986e79efd17bbbf203a4e5bc9836",
+      "paper_pdf": "paper/paper.pdf",
+      "code_dir": "src",
+      "env_file": "requirements.txt",
+      "logs_dir": "results/logs",
+      "checksums": "results/SHA256SUMS.txt",
+      "entry_cmd": "bash run_all.sh",
+      "submission_issue": 3,
+      "indexed_at": "2027-01-01T05:13:32Z",
+      "updated_at": "2027-01-01T05:13:32Z",
+      "stars": 0,
+      "forks": 0,
+      "stars_30d_delta": 0,
+      "pushed_at": "2027-01-01T05:00:02Z",
+      "tier": "C",
+      "status": "active"
     }
   ]
 }
