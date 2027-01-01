@@ -18,5 +18,5 @@ Tiers reflect verification & review depth (decoupled from GitHub Star counts, wh
 
 - **Tier C (Submitted & Verified):** Complete paper PDF, runnable code, environment spec, raw experiment logs, and valid `SHA256SUMS.txt` locked to an immutable Commit SHA.
 - **Tier B (Automated AE Passed):** Zero-LLM deterministic Artifact Evaluation executed via JCA's official reusable workflow (`ae-reusable.yml`) on submitter-provided compute (CPU, GitHub Larger GPU, or self-hosted / rented cloud GPU), stripping first-party logs prior to execution and matching outputs against verified first-party data.
-- **Tier A (LLM-Reviewed + AE):** Passed Tier B AE plus structured multi-criterion LLM peer review.
+- **Tier A (Top-5 LLM Committee Reviewed + Full AE):** Multi-vendor Top-5 frontier LLM peer review committee (≥ 2 distinct vendors from `config/top5_models.json` auditing the paper draft, experiment source code, raw experiment data & checksums, and iterative revision diffs) with unanimous acceptance AND deterministic Tier B AE both verified on the exact same final locked Commit SHA. Supports both journal-hosted (`/review`) and GitHub-hosted BYOK (`review-reusable.yml` + `/verify-review`) workflows.
 - **Tier S (Human / Independent Verification):** Passed Tier A plus open human peer review and/or independent third-party replication.

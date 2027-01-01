@@ -158,6 +158,26 @@ def gh_download_artifact_zip(download_url: str, headers: dict[str, str]) -> byte
     return resp.content
 
 
+def _find_verified_accepted_review(
+    reviews_dir: Path, paper_id: str, commit_sha: str
+) -> dict[str, Any] | None:
+    history_path = reviews_dir / f"{paper_id}.json"
+    if not history_path.is_file():
+        return None
+    try:
+        history = json.loads(history_path.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    for rnd in reversed(history.get("rounds") or []):
+        if (
+            str(rnd.get("commit_sha", "")).strip() == commit_sha
+            and str(rnd.get("committee_decision", "")).strip().lower() == "accept"
+            and rnd.get("verified") is True
+        ):
+            return rnd
+    return None
+
+
 def verify_ae_run(
     run_url: str,
     db_path: Path,
@@ -166,11 +186,13 @@ def verify_ae_run(
     paper_id: str = "",
     issue_number: int = 0,
     token: str = "",
+    reviews_dir: Path | None = None,
 ) -> tuple[bool, list[str], list[str], dict[str, Any] | None]:
     """Verify an Actions AE run and update papers.json, data/ae/<id>.json, and badge."""
     checks: list[str] = []
     errors: list[str] = []
     headers = build_headers(token)
+    eff_reviews_dir = reviews_dir if reviews_dir is not None else (ae_dir.parent / "reviews")
 
     try:
         run_owner, run_repo, run_id = parse_run_url(run_url)
@@ -313,9 +335,11 @@ def verify_ae_run(
         json.dumps(stored_report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
 
-    # Update papers.json (promote C -> B, preserve higher tiers A/S)
+    # Update papers.json (promote C -> B, or directly to A if verified LLM acceptance exists on same commit)
     old_tier = paper.get("tier", "C")
-    new_tier = promote_tier(old_tier, "B")
+    accepted_review = _find_verified_accepted_review(eff_reviews_dir, pid, locked_sha)
+    target_tier = "A" if accepted_review is not None else "B"
+    new_tier = promote_tier(old_tier, target_tier)
     paper["tier"] = new_tier
     paper["ae_status"] = "passed"
     paper["ae_run_url"] = canonical_run_url
@@ -325,6 +349,22 @@ def verify_ae_run(
     paper["ae_hardware"] = report.get("hardware", "")
     paper["ae_verified_at"] = now_iso
     paper["ae_report"] = ae_rel_path
+    if accepted_review is not None:
+        paper["review_status"] = "accepted"
+        paper["review_commit_sha"] = locked_sha
+        paper["review_round"] = accepted_review.get("round", 1)
+        paper["review_models"] = accepted_review.get("models", [])
+        paper["review_vendors"] = accepted_review.get("vendors", [])
+        paper["review_score"] = accepted_review.get("average_overall_score", 0.0)
+        paper["review_mode"] = accepted_review.get("verification_mode", "")
+        paper["review_verified_at"] = accepted_review.get("verified_at", "")
+        paper["review_report"] = f"data/reviews/{pid}.json"
+        if accepted_review.get("verified_run_url"):
+            paper["review_run_url"] = accepted_review["verified_run_url"]
+        checks.append(
+            f"Matched verified Top-5 LLM Committee Acceptance on commit `{locked_sha[:12]}` "
+            f"(Round {accepted_review.get('round', 1)}, score {accepted_review.get('average_overall_score', 0.0)}/10) -> Tier A unlocked"
+        )
     paper["updated_at"] = now_iso
     db["updated_at"] = now_iso
 
@@ -345,6 +385,7 @@ def verify_ae_run(
         "reproducer_type": reproducer_type,
         "run_url": canonical_run_url,
         "ae_report": ae_rel_path,
+        "tier_a_unlocked": accepted_review is not None and new_tier == "A",
     }
     return True, checks, [], meta
 
@@ -371,6 +412,10 @@ def write_verification_report(
             f"Artifact `{meta['id']}` promoted from **Tier {meta['old_tier']}** to **Tier {meta['new_tier']}** "
             f"(runner: `{meta['runner_type']}`, reproducer: `{meta['reproducer_type']}`)."
         )
+        if meta.get("tier_a_unlocked"):
+            lines.append(
+                "🏆 **Tier A Achieved!** Both deterministic Tier B AE and Top-5 LLM Committee Review are now verified on this exact locked commit."
+            )
         lines.append(f"Verified Actions Run: {meta['run_url']}")
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 

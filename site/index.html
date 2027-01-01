@@ -52,9 +52,11 @@
     .links a:hover, .links button:hover { background: #e2e8f0; }
     .empty { text-align: center; padding: 3rem 1rem; color: var(--muted); background: var(--card); border: 1px dashed var(--border); border-radius: 10px; }
     .tag-ae { background: #dbeafe; color: #1e40af; font-weight: 600; }
+    .tag-review-accept { background: #d1fae5; color: #065f46; font-weight: 600; }
+    .tag-review-revise { background: #fef3c7; color: #92400e; font-weight: 600; }
     .modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); display: none; align-items: center; justify-content: center; padding: 1rem; z-index: 1000; }
     .modal-backdrop.open { display: flex; }
-    .modal { background: var(--card); border-radius: 12px; max-width: 820px; width: 100%; max-height: 85vh; overflow: auto; padding: 1.35rem 1.5rem; box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25); }
+    .modal { background: var(--card); border-radius: 12px; max-width: 880px; width: 100%; max-height: 85vh; overflow: auto; padding: 1.35rem 1.5rem; box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25); }
     .modal-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.7rem; margin-bottom: 1rem; }
     .modal-head h3 { margin: 0; font-size: 1.1rem; }
     .modal-close { border: 1px solid var(--border); background: #f8fafc; border-radius: 6px; padding: 0.25rem 0.6rem; cursor: pointer; font-size: 0.85rem; }
@@ -62,6 +64,10 @@
     .ae-table { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
     .ae-table th, .ae-table td { text-align: left; padding: 0.45rem 0.55rem; border-bottom: 1px solid var(--border); }
     .ae-table th { background: #f8fafc; font-weight: 600; }
+    .review-round { border: 1px solid var(--border); border-radius: 8px; padding: 0.95rem 1.05rem; margin-bottom: 1rem; background: #fcfcfd; }
+    .review-round h4 { margin: 0 0 0.55rem; font-size: 0.98rem; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+    .rev-list { margin: 0.4rem 0 0; padding-left: 1.2rem; font-size: 0.84rem; color: #334155; }
+    .rev-list li { margin-bottom: 0.35rem; }
     .toast { position: fixed; bottom: 1.5rem; right: 1.5rem; background: #0f172a; color: #fff; padding: 0.6rem 1rem; border-radius: 8px; font-size: 0.85rem; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
     .toast.show { opacity: 1; }
   </style>
@@ -215,6 +221,72 @@
         });
     }
 
+    function openReviewModal(p) {
+      const modal = document.getElementById("ae-modal");
+      const titleEl = document.getElementById("ae-modal-title");
+      const bodyEl = document.getElementById("ae-modal-body");
+      titleEl.textContent = `Top-5 LLM Committee Review History — ${p.id}`;
+      bodyEl.innerHTML = "Loading multi-round LLM peer review report...";
+      modal.classList.add("open");
+
+      fetch(`./${p.review_report}`)
+        .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(hist => {
+          const rounds = (hist.rounds || []).slice().reverse();
+          if (!rounds.length) {
+            bodyEl.innerHTML = "<p>No review rounds recorded yet.</p>";
+            return;
+          }
+          bodyEl.innerHTML = rounds.map(rnd => {
+            const dec = String(rnd.committee_decision || "revise").toUpperCase();
+            const tagCls = dec === "ACCEPT" ? "tag-review-accept" : "tag-review-revise";
+            const scoreRows = (rnd.reviews || []).map(rv => {
+              const sc = rv.scores || {};
+              return `<tr>
+                <td><code>${esc(rv.model_display_name || rv.model_id)}</code></td>
+                <td>${esc(rv.vendor_display_name || rv.vendor)}</td>
+                <td><strong>${esc(String(rv.effective_decision || "").toUpperCase())}</strong></td>
+                <td><strong>${esc(sc.overall)}</strong></td>
+                <td>${esc(sc.originality_significance)}</td>
+                <td>${esc(sc.technical_rigor)}</td>
+                <td>${esc(sc.code_artifact_quality)}</td>
+                <td>${esc(sc.paper_code_data_consistency)}</td>
+                <td>${esc(sc.experimental_completeness)}</td>
+              </tr>`;
+            }).join("");
+            const revItems = (rnd.consolidated_revisions || []).map(it =>
+              `<li><strong>${esc(it.id)}</strong> [${esc(String(it.severity || "").toUpperCase())} · ${esc(it.category)}]${it.location ? ` (<code>${esc(it.location)}</code>)` : ""}: ${esc(it.issue)} <em>— ${esc(it.suggestion)}</em></li>`
+            ).join("");
+            const summaries = (rnd.reviews || []).map(rv =>
+              `<p style="font-size:0.84rem;margin:0.45rem 0;"><strong>${esc(rv.model_display_name || rv.model_id)}:</strong> ${esc(rv.summary)}</p>`
+            ).join("");
+            return `
+              <div class="review-round">
+                <h4>
+                  <span>Round ${esc(rnd.round)} · Commit <code>${esc(String(rnd.commit_sha || "").slice(0, 12))}</code></span>
+                  <span class="tag ${tagCls}">${esc(dec)} · ${esc(rnd.average_overall_score)}/10</span>
+                </h4>
+                <div class="ae-meta">
+                  <span class="tag">Vendors: ${esc((rnd.vendors || []).join(", "))}</span>
+                  <span class="tag">Mode: ${esc(rnd.verification_mode || rnd.execution_mode || "verified")}</span>
+                  <span class="tag">Checksums: ${rnd.first_party_checksums_verified ? "Verified" : "Failed"}</span>
+                  ${rnd.verified_run_url ? `<a href="${esc(rnd.verified_run_url)}" target="_blank" rel="noopener" style="font-size:0.82rem;">Actions Run ↗</a>` : ""}
+                </div>
+                <table class="ae-table">
+                  <thead><tr><th>Top-5 Model</th><th>Vendor</th><th>Verdict</th><th>Overall</th><th>Orig.</th><th>Rigor</th><th>Code</th><th>Consist.</th><th>Exp.</th></tr></thead>
+                  <tbody>${scoreRows}</tbody>
+                </table>
+                ${summaries}
+                ${revItems ? `<div style="margin-top:0.5rem;"><strong style="font-size:0.84rem;">Revision Checklist:</strong><ul class="rev-list">${revItems}</ul></div>` : ""}
+              </div>
+            `;
+          }).join("");
+        })
+        .catch(() => {
+          bodyEl.innerHTML = `<p>Failed to load review history at <code>${esc(p.review_report)}</code>.</p>`;
+        });
+    }
+
     function render() {
       const q = state.q.toLowerCase();
       let items = allPapers.filter(p => p.status !== "unavailable");
@@ -247,6 +319,9 @@
         const aeTag = p.ae_status === "passed"
           ? `<span class="tag tag-ae">AE Passed${p.ae_runner_type ? ` · ${esc(p.ae_runner_type)}` : ""}</span>`
           : "";
+        const reviewTag = p.review_status === "accepted"
+          ? `<span class="tag tag-review-accept">Top-5 LLM Accepted${p.review_score ? ` · ${esc(p.review_score)}/10` : ""}</span>`
+          : (p.review_status === "revise" ? `<span class="tag tag-review-revise">LLM Revision · R${esc(p.review_round || 1)}</span>` : "");
         return `
           <article class="card" id="${esc(p.id)}">
             <div class="card-head">
@@ -264,6 +339,7 @@
               <span class="tag">${esc(p.subfield)}</span>
               <span class="tag">${esc(p.license)}</span>
               ${aeTag}
+              ${reviewTag}
               ${esc(p.authors.join(", "))} · <code>${esc(p.repo)}</code>
             </div>
             <p class="abstract">${esc(p.abstract)}</p>
@@ -273,6 +349,7 @@
               <a href="${esc(treeBase + "/" + p.logs_dir)}" target="_blank" rel="noopener">📊 Logs</a>
               <a href="${esc(blobBase + "/" + p.checksums)}" target="_blank" rel="noopener">🔒 SHA-256</a>
               ${p.ae_report ? `<button data-action="ae" data-id="${esc(p.id)}">🔬 AE Report</button>` : ""}
+              ${p.review_report ? `<button data-action="review" data-id="${esc(p.id)}">📝 Review Report</button>` : ""}
               <button data-action="badge" data-id="${esc(p.id)}">Copy Badge</button>
               <button data-action="bib" data-id="${esc(p.id)}">Copy BibTeX</button>
               <a href="${esc(reportUrl)}" target="_blank" rel="noopener" style="margin-left:auto;color:#b91c1c;">Report Issue</a>
@@ -305,6 +382,9 @@
       } else if (btn.dataset.action === "ae") {
         const p = allPapers.find(x => x.id === btn.dataset.id);
         if (p && p.ae_report) openAeModal(p);
+      } else if (btn.dataset.action === "review") {
+        const p = allPapers.find(x => x.id === btn.dataset.id);
+        if (p && p.review_report) openReviewModal(p);
       } else if (btn.dataset.action === "badge") {
         const p = allPapers.find(x => x.id === btn.dataset.id);
         if (p) copyText(badgeMarkdown(p), "README badge Markdown copied");
