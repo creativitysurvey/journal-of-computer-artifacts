@@ -14,5 +14,9 @@ An open, GitHub-native computer science journal where every indexed paper ships 
 
 ## Tier Criteria
 
-- **Cold-start (< 100 indexed papers):** Tier S (`>= 500 ★`), Tier A (`>= 100 ★`), Tier B (`>= 20 ★`), Tier C (Verified & Indexed).
-- **Mature (>= 100 indexed papers):** Subfield percentiles — Tier S (Top 5%), Tier A (Top 20%), Tier B (Top 50%), Tier C (Remaining).
+Tiers reflect verification & review depth (decoupled from GitHub Star counts, which rank trending and all-time impact):
+
+- **Tier C (Submitted & Verified):** Complete paper PDF, runnable code, environment spec, raw experiment logs, and valid `SHA256SUMS.txt` locked to an immutable Commit SHA.
+- **Tier B (Automated AE Passed):** Zero-LLM deterministic Artifact Evaluation executed via JCA's official reusable workflow (`ae-reusable.yml`) on submitter-provided compute (CPU, GitHub Larger GPU, or self-hosted / rented cloud GPU), stripping first-party logs prior to execution and matching outputs against verified first-party data.
+- **Tier A (LLM-Reviewed + AE):** Passed Tier B AE plus structured multi-criterion LLM peer review.
+- **Tier S (Human / Independent Verification):** Passed Tier A plus open human peer review and/or independent third-party replication.

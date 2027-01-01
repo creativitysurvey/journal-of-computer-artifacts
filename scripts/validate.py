@@ -220,6 +220,8 @@ def main() -> int:
 
     stars = int(repo_info.get("stargazers_count", 0))
     forks = int(repo_info.get("forks_count", 0))
+    same_commit = bool(existing and existing.get("commit_sha") == commit_sha)
+    tier = existing.get("tier", "C") if same_commit else "C"
     entry = {
         "id": paper_id,
         "title": title,
@@ -244,9 +246,14 @@ def main() -> int:
         "forks": forks,
         "stars_30d_delta": existing.get("stars_30d_delta", 0) if existing else 0,
         "pushed_at": repo_info.get("pushed_at", ""),
-        "tier": existing.get("tier", "C") if existing else ("S" if stars >= 500 else "A" if stars >= 100 else "B" if stars >= 20 else "C"),
+        "tier": tier,
+        "ae_status": existing.get("ae_status", "pending") if same_commit else "pending",
         "status": "active",
     }
+    if same_commit and existing:
+        for k in ("ae_run_url", "ae_runner_type", "ae_reproducer_type", "ae_env_type", "ae_hardware", "ae_verified_at", "ae_report"):
+            if k in existing:
+                entry[k] = existing[k]
 
     if existing:
         db["papers"] = [entry if p["id"] == paper_id else p for p in db["papers"]]
@@ -259,10 +266,16 @@ def main() -> int:
     tier_colors = {"S": "d97706", "A": "059669", "B": "2563eb", "C": "64748b"}
     badges_dir = Path("site/badges")
     badges_dir.mkdir(parents=True, exist_ok=True)
+    detail = (
+        "Human Verified" if entry["tier"] == "S"
+        else "LLM Reviewed + AE" if entry["tier"] == "A"
+        else "AE Passed" if entry["tier"] == "B" or entry.get("ae_status") == "passed"
+        else "Code & Logs"
+    )
     badge = {
         "schemaVersion": 1,
         "label": "JCA",
-        "message": f"Tier {entry['tier']} | ★ {stars} | Code & Logs",
+        "message": f"Tier {entry['tier']} | {detail} | ★ {stars}",
         "color": tier_colors.get(entry["tier"], "64748b"),
     }
     (badges_dir / f"{paper_id}.json").write_text(

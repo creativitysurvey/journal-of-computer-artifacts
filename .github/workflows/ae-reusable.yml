@@ -1,0 +1,85 @@
+name: JCA Official Automated AE (Reusable)
+
+on:
+  workflow_call:
+    inputs:
+      commit_sha:
+        description: "Locked 40-character commit SHA submitted to JCA"
+        required: true
+        type: string
+      runner_label:
+        description: "Runner label (e.g. ubuntu-latest, a GitHub Larger GPU runner, or self-hosted)"
+        required: false
+        default: "ubuntu-latest"
+        type: string
+      paper_id:
+        description: "Optional JCA Artifact ID (e.g. jca-2026-frozenecho)"
+        required: false
+        default: ""
+        type: string
+      datasets_dir:
+        description: "Optional host directory containing read-only datasets (for self-hosted runners)"
+        required: false
+        default: ""
+        type: string
+
+jobs:
+  ae:
+    name: Run JCA Automated AE
+    runs-on: ${{ inputs.runner_label }}
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout Submission at Locked Commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit_sha }}
+          path: submission
+
+      - name: Fetch Official JCA AE Runner
+        uses: actions/checkout@v4
+        with:
+          repository: journal-of-computer-artifacts/journal-of-computer-artifacts.github.io
+          ref: main
+          sparse-checkout: |
+            scripts/run_ae.py
+            scripts/requirements.txt
+          path: jca-engine
+
+      - name: Setup Python for JCA Engine
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install JCA Engine Dependencies
+        run: pip install --quiet -r jca-engine/scripts/requirements.txt
+
+      - name: Execute Deterministic Artifact Evaluation
+        id: run_ae
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          JCA_PAPER_ID: ${{ inputs.paper_id }}
+          JCA_DATASETS_DIR: ${{ inputs.datasets_dir }}
+        run: |
+          mkdir -p ae-output
+          python jca-engine/scripts/run_ae.py \
+            --repo-dir submission \
+            --commit-sha "${{ inputs.commit_sha }}" \
+            --report-out ae-output/ae_report.json \
+            --summary-out ae-output/ae_summary.md
+
+      - name: Publish Step Summary
+        if: always() && hashFiles('ae-output/ae_summary.md') != ''
+        run: cat ae-output/ae_summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload JCA AE Report Artifact
+        if: always() && hashFiles('ae-output/ae_report.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: jca-ae-report
+          path: |
+            ae-output/ae_report.json
+            ae-output/ae_summary.md
+          retention-days: 90
