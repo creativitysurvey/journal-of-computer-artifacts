@@ -855,7 +855,9 @@ def request_files(
         choice[i] for i in range(MAX_REQUESTED_FILES) for choice in choices if i < len(choice)))
 
 
-OUTPUT_FORMAT = """OUTPUT FORMAT:
+OUTPUT_FORMAT = """SCALE OF EVERY SCORE: 1.0 to 10.0. 1-2 unusable, 3-4 serious flaws that invalidate central claims, 5-6 promising but not yet publishable, 7-8 solid and publishable, 9-10 outstanding. Only `confidence` runs from 1 to 5.
+
+OUTPUT FORMAT:
 Return ONLY a single valid JSON object (no markdown fences, no commentary outside JSON) matching this exact schema:
 {
   "decision": "accept" | "revise" | "reject",
