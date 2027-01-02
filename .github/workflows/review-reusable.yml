@@ -30,6 +30,9 @@ on:
         required: false
       OPENROUTER_API_KEY:
         required: false
+      KIE_API_KEY:
+        description: "Kie.ai unified API key (api.kie.ai) covering OpenAI, Anthropic, Google, and xAI Top-5 models"
+        required: false
       CODEX_AUTH_JSON:
         description: "OpenAI Codex CLI ~/.codex/auth.json from `codex login`, used instead of OPENAI_API_KEY"
         required: false
@@ -138,6 +141,7 @@ jobs:
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          KIE_API_KEY: ${{ secrets.KIE_API_KEY }}
           CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           GEMINI_OAUTH_CREDS_JSON: ${{ secrets.GEMINI_OAUTH_CREDS_JSON }}

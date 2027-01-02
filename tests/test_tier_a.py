@@ -526,6 +526,170 @@ class TestAuthorCliReviewer(unittest.TestCase):
             self.assertEqual(verify_review.validate_report_against_top5_policy(report, self.cfg), [])
 
 
+class TestKieGateway(unittest.TestCase):
+    def setUp(self) -> None:
+        self.cfg = llm_review.load_model_config()
+        self.env = {"KIE_API_KEY": "kie-test-secret"}
+
+    def test_auto_selection_and_explicit_kie_routing(self) -> None:
+        committee = llm_review.select_committee(None, self.env, self.cfg)
+        self.assertEqual([m["model_id"] for m in committee], ["claude-opus-5-6", "grok-4.7"])
+        self.assertEqual([m["vendor"] for m in committee], ["anthropic", "xai"])
+        self.assertEqual([m["route"] for m in committee], ["kie", "kie"])
+
+        explicit = llm_review.select_committee(["kie:gpt-6.3-astra", "kie:grok-4-7"], self.env, self.cfg)
+        self.assertEqual([m["model_id"] for m in explicit], ["gpt-6.3-astra", "grok-4.7"])
+        self.assertEqual([m["route"] for m in explicit], ["kie", "kie"])
+
+        # Hybrid CLI + Kie fills remaining distinct vendor
+        hybrid = llm_review.select_committee(
+            None, {"CLAUDE_CODE_OAUTH_TOKEN": "tok", "KIE_API_KEY": "kie-test-secret"}, self.cfg
+        )
+        self.assertEqual([(m["vendor"], m["route"]) for m in hybrid], [("anthropic", "cli"), ("xai", "kie")])
+
+        # DeepSeek V4 Pro is not hosted on Kie.ai
+        with self.assertRaises(llm_review.ReviewConfigError):
+            llm_review.select_committee(["kie:deepseek-v4-pro", "kie:grok-4.7"], self.env, self.cfg)
+
+        # Explicit kie: prefix requires KIE_API_KEY even if OpenRouter is set
+        with self.assertRaises(llm_review.ReviewConfigError):
+            llm_review.select_committee(["kie:claude-opus-5-6", "kie:grok-4.7"], {"OPENROUTER_API_KEY": "or"}, self.cfg)
+
+    def test_kie_wire_protocols_errors_and_sse_fallback(self) -> None:
+        accept_str = json.dumps(_sample_llm_json("accept"))
+        committee = llm_review.select_committee(
+            ["kie:gpt-6.3-astra", "kie:claude-opus-5-6", "kie:gemini-4-carbon", "kie:grok-4.7"],
+            self.env,
+            self.cfg,
+        )
+
+        # 1. OpenAI Responses on Kie (GPT-6.3 Astra)
+        seen: dict = {}
+
+        def fake_post_openai(url, headers=None, json=None, timeout=None):
+            seen.update(url=url, headers=headers, body=json)
+            return mock.Mock(
+                status_code=200,
+                headers={"content-type": "application/json"},
+                text="",
+                json=lambda: {"model": "gpt-6-3-astra", "output_text": accept_str, "usage": {"total_tokens": 50}},
+            )
+
+        with mock.patch.object(llm_review.requests, "post", side_effect=fake_post_openai):
+            parsed, usage = llm_review.call_llm_reviewer(committee[0], "sys", "usr", self.env, self.cfg)
+        self.assertEqual(parsed["decision"], "accept")
+        self.assertEqual(seen["url"], "https://api.kie.ai/codex/v1/responses")
+        self.assertEqual(seen["headers"]["Authorization"], "Bearer kie-test-secret")
+        self.assertEqual(seen["body"]["model"], "gpt-6-3-astra")
+        self.assertIs(seen["body"]["stream"], False)
+        self.assertEqual(seen["body"]["reasoning"], {"effort": "high"})
+        self.assertEqual(usage["route"], "kie")
+
+        # 2. Anthropic Messages on Kie (Claude Opus 5.6) — no sampling params
+        seen.clear()
+
+        def fake_post_claude(url, headers=None, json=None, timeout=None):
+            seen.update(url=url, headers=headers, body=json)
+            return mock.Mock(
+                status_code=200,
+                headers={"content-type": "application/json"},
+                text="",
+                json=lambda: {
+                    "model": "claude-opus-5-6",
+                    "content": [{"type": "thinking", "thinking": "..."}, {"type": "text", "text": accept_str}],
+                    "usage": {"input_tokens": 20, "output_tokens": 30},
+                },
+            )
+
+        with mock.patch.object(llm_review.requests, "post", side_effect=fake_post_claude):
+            parsed, usage = llm_review.call_llm_reviewer(committee[1], "sys", "usr", self.env, self.cfg)
+        self.assertEqual(parsed["decision"], "accept")
+        self.assertEqual(seen["url"], "https://api.kie.ai/anthropic/v1/messages")
+        self.assertEqual(seen["headers"]["Authorization"], "Bearer kie-test-secret")
+        self.assertNotIn("temperature", seen["body"])
+        self.assertEqual(seen["body"]["max_tokens"], 32_000)
+
+        # 3. OpenAI Chat on Kie (Gemini 4 Carbon)
+        seen.clear()
+
+        def fake_post_gemini(url, headers=None, json=None, timeout=None):
+            seen.update(url=url, headers=headers, body=json)
+            return mock.Mock(
+                status_code=200,
+                headers={"content-type": "application/json"},
+                text="",
+                json=lambda: {
+                    "model": "gemini-4-carbon",
+                    "choices": [{"message": {"content": accept_str}}],
+                    "usage": {"total_tokens": 40},
+                },
+            )
+
+        with mock.patch.object(llm_review.requests, "post", side_effect=fake_post_gemini):
+            parsed, _ = llm_review.call_llm_reviewer(committee[2], "sys", "usr", self.env, self.cfg)
+        self.assertEqual(parsed["decision"], "accept")
+        self.assertEqual(seen["url"], "https://api.kie.ai/gemini-4-carbon-openai/v1/chat/completions")
+        self.assertNotIn("temperature", seen["body"])
+
+        # 4. SSE fallback on Grok 4.7 Responses endpoint
+        sse_body = "\n".join([
+            f"data: {json.dumps({'type': 'response.output_text.delta', 'delta': accept_str[:20]})}",
+            f"data: {json.dumps({'type': 'response.output_text.delta', 'delta': accept_str[20:]})}",
+            f"data: {json.dumps({'type': 'response.completed', 'response': {'model': 'grok-4-7', 'usage': {'total_tokens': 99}}})}",
+            "data: [DONE]",
+        ])
+
+        def fake_post_sse(url, headers=None, json=None, timeout=None):
+            return mock.Mock(status_code=200, headers={"content-type": "text/event-stream"}, text=sse_body)
+
+        with mock.patch.object(llm_review.requests, "post", side_effect=fake_post_sse):
+            parsed, usage = llm_review.call_llm_reviewer(committee[3], "sys", "usr", self.env, self.cfg)
+        self.assertEqual(parsed["decision"], "accept")
+        self.assertEqual(usage["response_model"], "grok-4-7")
+        self.assertEqual(usage["tokens"], {"total_tokens": 99})
+
+        # 5. HTTP-200 Kie error envelope must raise RuntimeError
+        def fake_post_err200(url, headers=None, json=None, timeout=None):
+            return mock.Mock(
+                status_code=200,
+                headers={"content-type": "application/json"},
+                text="",
+                json=lambda: {"code": 402, "msg": "Credits insufficient"},
+            )
+
+        with mock.patch.object(llm_review.requests, "post", side_effect=fake_post_err200):
+            with self.assertRaises(RuntimeError):
+                llm_review.call_llm_reviewer(committee[1], "sys", "usr", self.env, self.cfg)
+
+    def test_full_review_with_kie_api_key(self) -> None:
+        accept_str = json.dumps(_sample_llm_json("accept"))
+
+        def fake_post(url, headers=None, json=None, timeout=None):
+            if "/anthropic/" in url:
+                return mock.Mock(
+                    status_code=200,
+                    headers={"content-type": "application/json"},
+                    text="",
+                    json=lambda: {"model": "claude-opus-5-6", "content": [{"type": "text", "text": accept_str}]},
+                )
+            return mock.Mock(
+                status_code=200,
+                headers={"content-type": "application/json"},
+                text="",
+                json=lambda: {"model": "grok-4-7", "output_text": accept_str},
+            )
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td) / "paper"
+            sha = _create_git_submission(repo, metric_val=0.93, extra_note="kie")
+            with mock.patch.object(llm_review.requests, "post", side_effect=fake_post):
+                report = llm_review.run_llm_review(
+                    repo_dir=repo, commit_sha=sha, execution_mode="byok-reusable", env=self.env
+                )
+        self.assertEqual(report["committee_decision"], "accept")
+        self.assertEqual([r["route"] for r in report["reviews"]], ["kie", "kie"])
+        self.assertEqual(verify_review.validate_report_against_top5_policy(report, self.cfg), [])
+
 
 class TestTierAVerificationAndDualLockPromotion(unittest.TestCase):
     def _make_review_report(

@@ -288,7 +288,7 @@ jobs:
       <h2>4. Top-5 LLM Committee Peer Review &amp; Iterative Revision (Tier A)</h2>
       <p>To upgrade a paper to <strong>Tier A</strong>, JCA requires <strong>both</strong> deterministic Automated AE (Tier B) <strong>and</strong> unanimous acceptance from a multi-vendor <strong>Top-5 frontier LLM peer review committee</strong> on the <strong>exact same final locked Commit SHA</strong>.</p>
       <ul>
-        <li><strong>Top-5 Multi-Vendor Committee (<code>config/top5_models.json</code>):</strong> Every review round must run at least <strong>2 distinct Top-5 frontier labs</strong> (e.g., OpenAI <code>gpt-6.3-astra</code>, Anthropic <code>claude-fable-5-2</code> / <code>claude-opus-5-6</code>, Google DeepMind <code>gemini-4-carbon</code>, xAI <code>grok-4.7</code> / <code>grok-5</code>, DeepSeek <code>deepseek-v4-pro</code> — via official vendor APIs or OpenRouter). Unanimous <code>ACCEPT</code> with overall score ≥ 7.0, consistency ≥ 7.0, experimental completeness ≥ 7.0, all dimensions ≥ 6.0, and 0 blocking items is required.</li>
+        <li><strong>Top-5 Multi-Vendor Committee (<code>config/top5_models.json</code>):</strong> Every review round must run at least <strong>2 distinct Top-5 frontier labs</strong> (e.g., OpenAI <code>gpt-6.3-astra</code>, Anthropic <code>claude-fable-5-2</code> / <code>claude-opus-5-6</code>, Google DeepMind <code>gemini-4-carbon</code>, xAI <code>grok-4.7</code> / <code>grok-5</code>, DeepSeek <code>deepseek-v4-pro</code> — via official vendor APIs, Kie.ai, or OpenRouter). Unanimous <code>ACCEPT</code> with overall score ≥ 7.0, consistency ≥ 7.0, experimental completeness ≥ 7.0, all dimensions ≥ 6.0, and 0 blocking items is required.</li>
         <li><strong>Full-Artifact Audit:</strong> Reviewers inspect the compiled paper PDF (plus LaTeX source if provided), experiment source code, raw experiment logs &amp; <code>SHA256SUMS.txt</code> integrity, and any matching Tier B AE report — checking that paper claims and tables strictly match code and raw data.</li>
         <li><strong>Large Submissions:</strong> When the code and data exceed what one review can hold, each reviewer first chooses from the file list what to read in full. The remaining room is shared among the other files, and everything that was left out or shortened is named to the reviewers.</li>
         <li><strong>Iterative Review–Revise Loop:</strong> If the committee returns <code>REVISE</code>, JCA posts a categorized revision checklist (<em>Paper Draft</em>, <em>Experiment Code</em>, <em>Experiment Data &amp; Additional Experiments</em>, <em>Reproducibility</em>) on your Issue. Update your paper, code, and experiment logs (regenerating <code>SHA256SUMS.txt</code>), push a new commit, and re-run review. Round 2+ automatically computes a Git Diff from the prior round and audits whether every checklist item was resolved.</li>
@@ -297,7 +297,7 @@ jobs:
 
       <h3>Path A: Author BYOK Official Reusable Workflow (Immediate, Zero Journal Quota)</h3>
       <ol>
-        <li>Store at least two distinct Top-5 vendor API keys (e.g. <code>OPENAI_API_KEY</code> and <code>ANTHROPIC_API_KEY</code>, or a single <code>OPENROUTER_API_KEY</code>) as Actions Secrets in your paper repository.</li>
+        <li>Store at least two distinct Top-5 vendor API keys (e.g. <code>OPENAI_API_KEY</code> and <code>ANTHROPIC_API_KEY</code>), or a single unified gateway key (<code>KIE_API_KEY</code> for Kie.ai covering OpenAI, Anthropic, Google, and xAI at discounted rates — defaulting to <code>claude-opus-5-6</code> + <code>grok-4.7</code> — or <code>OPENROUTER_API_KEY</code>) as Actions Secrets in your paper repository.</li>
         <li>Optional — <strong>Official Vendor CLIs / Subscriptions:</strong> Instead of raw API keys, you can authenticate any Top-5 vendor via its official CLI on the GitHub-hosted runner (each runs strictly read-only on a clean copy of the submission with no shell/network writes; at least two distinct vendors are still required, and local self-run reviews are not accepted):
           <ul>
             <li><strong>OpenAI Codex CLI (<code>CODEX_AUTH_JSON</code>):</strong> Run <code>codex login</code> locally and store <code>~/.codex/auth.json</code> as a secret.</li>
@@ -336,6 +336,7 @@ jobs:
       XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
       DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      KIE_API_KEY: ${{ secrets.KIE_API_KEY }}
       CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       GEMINI_OAUTH_CREDS_JSON: ${{ secrets.GEMINI_OAUTH_CREDS_JSON }}

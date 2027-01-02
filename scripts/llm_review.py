@@ -47,6 +47,7 @@ ALLOWED_API_HOSTS = frozenset(
         "api.x.ai",
         "api.deepseek.com",
         "openrouter.ai",
+        "api.kie.ai",
     }
 )
 
@@ -123,10 +124,11 @@ def _assert_official_endpoint(url: str) -> str:
 
 
 def build_allowlist_index(config: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """Map every allowed direct model ID and OpenRouter slug to canonical metadata."""
+    """Map every allowed direct model ID, OpenRouter slug, and Kie.ai alias to canonical metadata."""
     index: dict[str, dict[str, Any]] = {}
     for vendor_key, vcfg in (config.get("vendors") or {}).items():
         for model_id, mcfg in (vcfg.get("models") or {}).items():
+            kie_cfg = mcfg.get("kie") or {}
             entry = {
                 "vendor": vendor_key,
                 "vendor_display_name": vcfg.get("display_name", vendor_key),
@@ -134,6 +136,7 @@ def build_allowlist_index(config: dict[str, Any]) -> dict[str, dict[str, Any]]:
                 "model_id": model_id,
                 "display_name": mcfg.get("display_name", model_id),
                 "openrouter_id": mcfg.get("openrouter_id", f"{vendor_key}/{model_id}"),
+                "kie": kie_cfg,
                 "api_type": vcfg.get("api_type", "openai_chat"),
                 "endpoint": vcfg.get("endpoint", ""),
                 "fallback_endpoint": vcfg.get("fallback_endpoint", ""),
@@ -146,6 +149,9 @@ def build_allowlist_index(config: dict[str, Any]) -> dict[str, dict[str, Any]]:
             index[model_id] = entry
             index[entry["openrouter_id"]] = entry
             index[f"{vendor_key}:{model_id}"] = entry
+            if kie_cfg.get("model"):
+                index[f"kie:{model_id}"] = entry
+                index[f"kie:{kie_cfg['model']}"] = entry
     return index
 
 
@@ -177,16 +183,24 @@ def select_committee(
     or_cfg = config.get("openrouter") or {}
     or_key_name = str(or_cfg.get("env_key", "OPENROUTER_API_KEY"))
     has_openrouter = bool(env.get(or_key_name, "").strip())
+    kie_cfg = config.get("kie") or {}
+    kie_key_name = str(kie_cfg.get("env_key", "KIE_API_KEY"))
+    has_kie = bool(env.get(kie_key_name, "").strip())
 
     selected: list[dict[str, Any]] = []
 
     if requested_models:
+        idx = build_allowlist_index(config)
         seen_ids: set[str] = set()
         for raw_ref in requested_models:
             ref = raw_ref.strip()
             if not ref:
                 continue
-            spec = resolve_model_spec(ref, config)
+            prefer_kie = ref.startswith("kie:")
+            if prefer_kie and ref not in idx:
+                spec = resolve_model_spec(ref[4:].strip(), config)
+            else:
+                spec = resolve_model_spec(ref, config)
             canonical_key = f"{spec['vendor']}:{spec['model_id']}"
             if canonical_key in seen_ids:
                 continue
@@ -194,7 +208,20 @@ def select_committee(
 
             prefer_or = "/" in ref
             has_direct = bool(env.get(spec["env_key"], "").strip())
-            if prefer_or and has_openrouter:
+            supports_kie = bool((spec.get("kie") or {}).get("endpoint"))
+            if prefer_kie:
+                if not supports_kie:
+                    raise ReviewConfigError(
+                        f"Model `{spec['model_id']}` ({spec['vendor_display_name']}) is not supported via "
+                        f"Kie.ai (`{kie_key_name}`)."
+                    )
+                if not has_kie:
+                    raise ReviewConfigError(
+                        f"Model `{ref}` requested Kie.ai routing, which requires `{kie_key_name}` in environment."
+                    )
+                spec["route"] = "kie"
+                spec["route_env_key"] = kie_key_name
+            elif prefer_or and has_openrouter:
                 spec["route"] = "openrouter"
                 spec["route_env_key"] = or_key_name
             elif has_direct:
@@ -203,14 +230,18 @@ def select_committee(
             elif _has_cli_login(spec["cli"], env):
                 spec["route"] = "cli"
                 spec["route_env_key"] = spec["cli"]["env_key"]
+            elif has_kie and supports_kie:
+                spec["route"] = "kie"
+                spec["route_env_key"] = kie_key_name
             elif has_openrouter:
                 spec["route"] = "openrouter"
                 spec["route_env_key"] = or_key_name
             else:
                 cli_hint = f", `{spec['cli']['env_key']}`" if spec.get("cli", {}).get("env_key") else ""
+                kie_hint = f", `{kie_key_name}`" if supports_kie else ""
                 raise ReviewConfigError(
                     f"Model `{spec['model_id']}` ({spec['vendor_display_name']}) requires "
-                    f"`{spec['env_key']}`{cli_hint} or `{or_key_name}` in environment."
+                    f"`{spec['env_key']}`{cli_hint}{kie_hint} or `{or_key_name}` in environment."
                 )
             selected.append(spec)
     else:
@@ -233,6 +264,18 @@ def select_committee(
                 if len(selected) >= max(min_reviewers, 3):
                     break
 
+        if len(used_vendors) < min_vendors and has_kie:
+            for kie_mid in kie_cfg.get("default_committee") or []:
+                spec = resolve_model_spec(kie_mid, config)
+                if spec["vendor"] in used_vendors or not (spec.get("kie") or {}).get("endpoint"):
+                    continue
+                spec["route"] = "kie"
+                spec["route_env_key"] = kie_key_name
+                selected.append(spec)
+                used_vendors.add(spec["vendor"])
+                if len(selected) >= min_reviewers and len(used_vendors) >= min_vendors:
+                    break
+
         if len(used_vendors) < min_vendors and has_openrouter:
             for or_slug in or_cfg.get("default_committee") or []:
                 spec = resolve_model_spec(or_slug, config)
@@ -252,7 +295,7 @@ def select_committee(
             f"from >= {min_vendors} distinct Top-5 vendors (found {len(selected)} model(s) across "
             f"{len(distinct_vendors)} vendor(s)). Configure at least two of: "
             "OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY, XAI_API_KEY, DEEPSEEK_API_KEY "
-            "(or a single OPENROUTER_API_KEY). Official CLI logins (CODEX_AUTH_JSON, "
+            "(or a single KIE_API_KEY / OPENROUTER_API_KEY). Official CLI logins (CODEX_AUTH_JSON, "
             "CLAUDE_CODE_OAUTH_TOKEN, GEMINI_OAUTH_CREDS_JSON, GROK_AUTH_JSON, DEEPSEEK_CLI_API_KEY) "
             "can replace their corresponding vendor API keys."
         )
@@ -1337,6 +1380,82 @@ def call_cli_reviewer(
     }
 
 
+def _check_kie_error(data: Any, model_sent: str) -> None:
+    """Kie.ai may report auth/quota/rate-limit failures inside HTTP 200 JSON bodies."""
+    if not isinstance(data, dict):
+        return
+    if data.get("error"):
+        err = data["error"]
+        detail = err.get("message") if isinstance(err, dict) else err
+        raise RuntimeError(f"Kie.ai ({model_sent}) error: {str(detail)[:400]}")
+    code = data.get("code")
+    if code is not None and code not in {200, 0, "200", "0"}:
+        msg = data.get("msg") or data.get("message") or str(data)
+        raise RuntimeError(f"Kie.ai ({model_sent}) code {code}: {str(msg)[:400]}")
+
+
+def _extract_responses_output_text(data: dict[str, Any]) -> str:
+    raw_text = str(data.get("output_text") or "")
+    if raw_text:
+        return raw_text
+    chunks: list[str] = []
+    for item in data.get("output") or []:
+        if not isinstance(item, dict):
+            continue
+        for c in item.get("content") or []:
+            if isinstance(c, dict) and c.get("type") in {"output_text", "text"} and c.get("text"):
+                chunks.append(str(c["text"]))
+    return "\n".join(chunks)
+
+
+def _parse_kie_sse(body: str, api_type: str, model_sent: str) -> tuple[str, dict[str, Any], str]:
+    """Parse SSE (`text/event-stream`) fallback payloads if a Kie.ai endpoint streams anyway."""
+    deltas: list[str] = []
+    final_text = ""
+    tokens: dict[str, Any] = {}
+    response_model = model_sent
+    for raw_line in body.splitlines():
+        line = raw_line.strip()
+        if not line.startswith("data:"):
+            continue
+        payload = line[5:].strip()
+        if not payload or payload == "[DONE]":
+            continue
+        try:
+            ev = json.loads(payload)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(ev, dict):
+            continue
+        _check_kie_error(ev, model_sent)
+        resp_obj = ev.get("response") if isinstance(ev.get("response"), dict) else {}
+        msg_obj = ev.get("message") if isinstance(ev.get("message"), dict) else {}
+        for candidate in (ev.get("model"), resp_obj.get("model"), msg_obj.get("model")):
+            if candidate:
+                response_model = str(candidate)
+        for u in (ev.get("usage"), resp_obj.get("usage"), msg_obj.get("usage")):
+            if isinstance(u, dict) and u:
+                tokens = u
+        if api_type == "openai_responses":
+            ev_type = ev.get("type")
+            if ev_type == "response.output_text.delta" and ev.get("delta"):
+                deltas.append(str(ev["delta"]))
+            elif ev_type == "response.completed" and resp_obj:
+                final_text = _extract_responses_output_text(resp_obj) or final_text
+        elif api_type == "anthropic_messages":
+            if ev.get("type") == "content_block_delta":
+                delta = ev.get("delta") if isinstance(ev.get("delta"), dict) else {}
+                if delta.get("type") == "text_delta" and delta.get("text"):
+                    deltas.append(str(delta["text"]))
+        else:
+            choices = ev.get("choices") or []
+            if choices and isinstance(choices[0], dict):
+                delta = choices[0].get("delta") if isinstance(choices[0].get("delta"), dict) else {}
+                if delta.get("content"):
+                    deltas.append(str(delta["content"]))
+    return final_text or "".join(deltas), tokens, response_model
+
+
 def call_llm_reviewer(
     spec: dict[str, Any],
     system_prompt: str,
@@ -1384,12 +1503,71 @@ def call_llm_reviewer(
         usage["tokens"] = data.get("usage", {})
         usage["response_model"] = data.get("model", model_sent)
 
+    elif route == "kie":
+        kie_spec = spec.get("kie") or {}
+        endpoint = _assert_official_endpoint(str(kie_spec.get("endpoint", "")))
+        kie_api_type = str(kie_spec.get("api_type", "openai_chat"))
+        model_sent = str(kie_spec.get("model", spec["model_id"]))
+        usage["endpoint"] = endpoint
+        usage["model_sent"] = model_sent
+        headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+        if kie_api_type == "openai_responses":
+            payload: dict[str, Any] = {
+                "model": model_sent,
+                "instructions": system_prompt,
+                "input": user_prompt,
+                "stream": False,
+            }
+            if spec.get("reasoning_effort"):
+                payload["reasoning"] = {"effort": spec["reasoning_effort"]}
+        elif kie_api_type == "anthropic_messages":
+            # Kie.ai Claude models keep adaptive thinking enabled and reject sampling params.
+            payload = {
+                "model": model_sent,
+                "max_tokens": 32_000,
+                "system": system_prompt,
+                "messages": [{"role": "user", "content": user_prompt}],
+            }
+        else:
+            payload = {
+                "model": model_sent,
+                "stream": False,
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+            }
+        resp = requests.post(endpoint, headers=headers, json=payload, timeout=timeout_sec)
+        if resp.status_code != 200:
+            raise RuntimeError(f"Kie.ai ({model_sent}) HTTP {resp.status_code}: {resp.text[:400]}")
+        resp_headers = getattr(resp, "headers", None) or {}
+        content_type = str(resp_headers.get("content-type") or resp_headers.get("Content-Type") or "").lower()
+        body_text = str(getattr(resp, "text", "") or "")
+        is_sse = "text/event-stream" in content_type or body_text.lstrip().startswith(("event:", "data:"))
+        if is_sse:
+            raw_text, tokens, resp_model = _parse_kie_sse(body_text, kie_api_type, model_sent)
+            usage["tokens"] = tokens
+            usage["response_model"] = resp_model
+        else:
+            data = resp.json()
+            _check_kie_error(data, model_sent)
+            if kie_api_type == "openai_responses":
+                raw_text = _extract_responses_output_text(data)
+            elif kie_api_type == "anthropic_messages":
+                raw_text = "\n".join(
+                    str(b.get("text", "")) for b in (data.get("content") or []) if b.get("type") == "text"
+                )
+            else:
+                raw_text = data["choices"][0]["message"]["content"]
+            usage["tokens"] = data.get("usage", {})
+            usage["response_model"] = data.get("model", model_sent)
+
     elif spec["api_type"] == "openai_responses":
         endpoint = _assert_official_endpoint(spec["endpoint"])
         model_sent = spec["model_id"]
         usage["endpoint"] = endpoint
         usage["model_sent"] = model_sent
-        payload: dict[str, Any] = {
+        payload = {
             "model": model_sent,
             "instructions": system_prompt,
             "input": user_prompt,
@@ -1429,14 +1607,7 @@ def call_llm_reviewer(
             if resp.status_code != 200:
                 raise RuntimeError(f"OpenAI Responses ({model_sent}) HTTP {resp.status_code}: {resp.text[:400]}")
             data = resp.json()
-            raw_text = data.get("output_text") or ""
-            if not raw_text:
-                chunks: list[str] = []
-                for item in data.get("output") or []:
-                    for c in item.get("content") or []:
-                        if c.get("type") in {"output_text", "text"} and c.get("text"):
-                            chunks.append(str(c["text"]))
-                raw_text = "\n".join(chunks)
+            raw_text = _extract_responses_output_text(data)
             usage["tokens"] = data.get("usage", {})
             usage["response_model"] = data.get("model", model_sent)
 
