@@ -378,6 +378,25 @@ class TestUnusableAnswer(unittest.TestCase):
         self.assertEqual(seen["max_tokens"], llm_review.CLAUDE_MAX_TOKENS)
 
 
+class TestIncompleteReview(unittest.TestCase):
+    def test_missing_judgments_are_asked_for_and_never_scored(self) -> None:
+        full = _sample_llm_json("accept")
+        partial = {"decision": "revise", "confidence": 1, "summary": "Sound work.", "strengths": ["clear"]}
+        answers = [(partial, {}), (full, {})]
+        raw, _ = llm_review.obtain_review(lambda: answers.pop(0), "m")
+        self.assertEqual(raw, full)
+        with self.assertRaisesRegex(RuntimeError, "m left out scores.originality_significance.*required_revisions"):
+            llm_review.obtain_review(lambda: (partial, {}), "m")
+
+    def test_the_form_follows_the_submission(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td) / "paper"
+            sha = _create_git_submission(repo, metric_val=0.9, extra_note="form")
+            prompt = llm_review.build_user_prompt(llm_review.build_evidence_packet(repo, sha))
+        self.assertIn(llm_review.OUTPUT_FORMAT, prompt.rpartition("</UNTRUSTED_SUBMISSION_DATA>")[2])
+        self.assertIn(llm_review.OUTPUT_FORMAT, llm_review.SYSTEM_PROMPT)
+
+
 class TestWorkflowConditions(unittest.TestCase):
     def test_conditions_do_not_use_secrets(self) -> None:
         """GitHub rejects a whole workflow file when an `if` refers to the secrets context."""
