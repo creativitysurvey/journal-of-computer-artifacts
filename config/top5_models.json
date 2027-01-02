@@ -151,6 +151,7 @@
             "api_type": "openai_responses",
             "endpoint": "https://api.kie.ai/grok/v1/responses"
           },
+          "reasoning_effort": "high",
           "context_tokens": 500000
         }
       }

@@ -379,14 +379,43 @@ class TestUnusableAnswer(unittest.TestCase):
 
 
 class TestIncompleteReview(unittest.TestCase):
+    POLICY = {"min_overall_score": 7.0}
+
+    def _obtain(self, *answers: dict, packet: dict | None = None):
+        queue, notes = list(answers), []
+
+        def ask(note: str):
+            notes.append(note)
+            return queue.pop(0), {}
+
+        return llm_review.obtain_review(ask, "m", packet or {}, self.POLICY), notes
+
     def test_missing_judgments_are_asked_for_and_never_scored(self) -> None:
         full = _sample_llm_json("accept")
         partial = {"decision": "revise", "confidence": 1, "summary": "Sound work.", "strengths": ["clear"]}
-        answers = [(partial, {}), (full, {})]
-        raw, _ = llm_review.obtain_review(lambda: answers.pop(0), "m")
-        self.assertEqual(raw, full)
+        (raw, _, questions), _ = self._obtain(partial, full)
+        self.assertEqual((raw, questions), (full, []))
         with self.assertRaisesRegex(RuntimeError, "m left out scores.originality_significance.*required_revisions"):
-            llm_review.obtain_review(lambda: (partial, {}), "m")
+            self._obtain(partial, partial, partial)
+
+    def test_a_contradiction_is_settled_by_the_reviewer(self) -> None:
+        full = _sample_llm_json("accept")
+        low = {**full, "scores": {**full["scores"], "overall": 3.9}}
+        (raw, _, questions), notes = self._obtain(low, full)
+        self.assertEqual(raw, full)
+        self.assertIn("3.9 on the scale from 1 to 10", questions[0])
+        self.assertIn(questions[0], notes[1])
+        self.assertEqual(self._obtain(low, low)[0][0], low, "the program does not overrule the second answer")
+
+    def test_false_data_needs_evidence_and_the_measurements_are_shown(self) -> None:
+        full = _sample_llm_json("accept")
+        accusing = {**full, "decision": "reject", "scores": {**full["scores"], "overall": 2.0},
+                    "paper_code_data_audit": {**full["paper_code_data_audit"], "suspicious_or_hardcoded_results": True}}
+        packet = {"tier_b_ae": {"comparisons": [{"details": [
+            {"metric": "a", "passed": True, "abs_diff": 0.0}, {"metric": "b", "passed": False, "abs_diff": 0.5}]}]}}
+        (raw, _, questions), _ = self._obtain(accusing, accusing, packet=packet)
+        self.assertEqual(raw["decision"], "reject")
+        self.assertIn("compared 2 values with the repository's reference file: 1 failed: b, and the largest absolute difference was 0.5", questions[0])
 
     def test_the_form_follows_the_submission(self) -> None:
         with tempfile.TemporaryDirectory() as td:
