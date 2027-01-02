@@ -2,9 +2,9 @@
   "schema_version": 1,
   "paper_id": "jca-2027-jam-icp",
   "repo": "creativitysurvey/jam-icp",
-  "updated_at": "2027-01-02T05:22:05Z",
-  "latest_round": 1,
-  "latest_commit_sha": "92eed5d75dca4cf18c5a47b7ae17662e7486ccd2",
+  "updated_at": "2027-01-02T07:17:40Z",
+  "latest_round": 2,
+  "latest_commit_sha": "d97944801c0980273996e2beb8791f07f7c8e3b8",
   "latest_decision": "reject",
   "accepted_commit_sha": "",
   "accepted_round": 0,
@@ -219,6 +219,293 @@
       "verification_mode": "byok-reusable",
       "verified_run_url": "https://github.com/creativitysurvey/jam-icp/actions/runs/53253082802",
       "verified_run_id": 53253082802,
+      "runner_type": "github-hosted"
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "jca-2027-jam-icp",
+      "repo": "creativitysurvey/jam-icp",
+      "commit_sha": "d97944801c0980273996e2beb8791f07f7c8e3b8",
+      "round": 2,
+      "previous_commit_sha": "92eed5d75dca4cf18c5a47b7ae17662e7486ccd2",
+      "reviewed_at": "2027-01-02T07:13:23Z",
+      "execution_mode": "byok-reusable",
+      "runner_environment": "github-hosted",
+      "workflow_run_id": "53264733070",
+      "allowlist_version": "2027-01-01",
+      "committee_decision": "reject",
+      "decision_reasons": [
+        "At least one Top-5 reviewer recommended REJECT."
+      ],
+      "average_overall_score": 2.45,
+      "vendors": [
+        "anthropic",
+        "xai"
+      ],
+      "models": [
+        "claude-opus-5-6",
+        "grok-4.7"
+      ],
+      "first_party_checksums_verified": true,
+      "tier_b_ae_matched": true,
+      "evidence_summary": {
+        "paper_pdf": "paper/paper.pdf",
+        "paper_pdf_sha256": "e965f7fb4c72ae2519cd579817ec3d3f9418589d1af41984d7255cc714e9c161",
+        "paper_pages": 34,
+        "paper_sources_count": 3,
+        "code_files_total": 336,
+        "code_files_included": 56,
+        "files_requested_by_reviewers": [
+          "src/stage10_full_code/experiment_001/sequential_v1/interface.py",
+          "src/stage4_5_components/gap_method_composer.py",
+          "src/stage10_full_code/experiment_002/sequential_v1/interface.py",
+          "src/stage4_5_components/feature_01_C001.py",
+          "src/stage10_full_code/experiment_003/sequential_v1/interface.py",
+          "src/stage4_5_components/feature_02_C002.py",
+          "src/stage10_full_code/experiment_004/sequential_v1/interface.py",
+          "src/stage4_5_components/feature_03_C003.py",
+          "src/stage10_full_code/experiment_005/sequential_v1/interface.py",
+          "src/stage5_experiment_runtime.py",
+          "src/stage10_full_code/experiment_006/sequential_v1/interface.py",
+          "src/stage5_generated_v3/stage5_experiment_interfaces/integrated/experiment_001.py",
+          "src/stage5_generated_v3/stage5_experiment_interfaces/integrated/experiment_002.py",
+          "src/stage5_generated_v3/stage5_experiment_interfaces/integrated/experiment_003.py",
+          "src/stage5_generated_v3/stage5_experiment_interfaces/integrated/experiment_004.py",
+          "src/stage5_generated_v3/stage5_experiment_interfaces/integrated/experiment_005.py",
+          "src/stage5_generated_v3/stage5_experiment_interfaces/integrated/experiment_006.py",
+          "results/logs/evaluation_reference.json",
+          "results/logs/condition_001.json",
+          "results/logs/condition_046.json",
+          "results/logs/condition_085.json",
+          "results/logs/condition_109.json",
+          "results/logs/condition_125.json",
+          "results/logs/condition_141.json",
+          "results/logs/condition_168.json",
+          "results/logs/condition_175.json",
+          "src/stage6_iv_code/iv_001/sequential_v4/option_001.py",
+          "src/stage7_dv_code/dv_001/sequential_v1/option_001.py",
+          "src/stage8_constant_code/constant_001/sequential_v1/option_001.py"
+        ],
+        "experiment_log_files_total": 351,
+        "has_revision_diff": true
+      },
+      "reviews": [
+        {
+          "vendor": "anthropic",
+          "vendor_display_name": "Anthropic",
+          "top5_rank": 2,
+          "model_id": "claude-opus-5-6",
+          "model_display_name": "Claude Opus 5.6",
+          "route": "kie",
+          "response_model": "claude-opus-5-6",
+          "latency_seconds": 64.72,
+          "raw_decision": "accept",
+          "effective_decision": "revise",
+          "policy_overrides": [
+            "Overall score 3.9 < minimum 7.0.",
+            "Dimension `originality_significance` (3.8) < minimum 6.0.",
+            "Dimension `technical_rigor` (3.8) < minimum 6.0.",
+            "Dimension `code_artifact_quality` (4.2) < minimum 6.0.",
+            "Dimension `paper_code_data_consistency` (4.0) < minimum 6.0.",
+            "Dimension `experimental_completeness` (4.0) < minimum 6.0.",
+            "Paper-code-data consistency (4.0) < 7.0.",
+            "Experimental completeness (4.0) < 7.0."
+          ],
+          "confidence": 4,
+          "scores": {
+            "originality_significance": 3.8,
+            "technical_rigor": 3.8,
+            "code_artifact_quality": 4.2,
+            "paper_code_data_consistency": 4.0,
+            "experimental_completeness": 4.0,
+            "overall": 3.9
+          },
+          "summary": "The revision resolves the prior reproducibility failure: the Tier B AE run passes with exact zero differences on every compared metric, and all 351 artifact checksums verify. The paper and artifact present a coherent single-fit conformal DDR framework, with explicit audits for zero test-time refits, quadrature-based domain validity, non-vacuous boundaries, and non-exchangeable calibration across six experiments. Remaining concerns are non-blocking: the cross-family efficiency comparison remains confounded by both basis dimension and frequency extent, validity is explicitly discrete-grid and projection-level, and exact replication depends on an archived runtime split salt.",
+          "strengths": [
+            "The prior measurement mismatch is fully fixed: deterministic Tier B AE passes with abs_diff=0.0 across all reported comparisons, and results/SHA256SUMS.txt verifies all 351 entries.",
+            "The single-fit invariant is audited substantively through model fingerprints before and after evaluation, zero test-time refits, disjoint split audits, and chronological prefix checks.",
+            "The paper is unusually transparent about limitations: discrete Q-node quadrature rather than continuous integration, coverage of encoded projections rather than raw densities, basis-confounded R=4 comparisons, and limited real-world substitutes are all explicitly disclosed.",
+            "Experimental coverage is broad and internally aligned with the code: six experiments, four predictors, three coupling regimes, factorial manifold ablations, ACI changepoint stress tests, distance-metric sensitivity, and low-data non-vacuous boundary analysis.",
+            "Raw condition logs, aggregate reference values, and paper tables are mutually consistent for the checked conditions, including E01 option_025, E02 option_007, E03 option_009, E04 option_018, E05 option_007, and E06 option_006."
+          ],
+          "weaknesses": [
+            "Cross-family linear-versus-manifold sharpness and latency comparisons remain confounded not only by 4 versus 8 modes but also by frequency coverage: the periodic real Fourier basis on [0,1] has frequencies up to 2*pi*R while the linear cosine basis has frequencies up to pi*R. The paper acknowledges the dimension confound but a basis-matched ablation is still absent.",
+            "The claimed 100% domain validity is validity on a Q=128 midpoint-quadrature grid and in encoded exponential-family projections, not an analytical continuous-density integral or raw unprojected density guarantee. This is disclosed, but the central validity wording remains strong relative to the discrete scope.",
+            "Exact reproduction within 1e-6 depends on the runtime SHA-256 split salt and role; although the AE harness reproduces exactly, the salt is not clearly exposed as an archived reproducible fixture for independent external reruns.",
+            "The AE reference covers selected representative conditions rather than all 175 condition files, so it provides limited regression coverage of the full result surface.",
+            "House-price results inherit serial autocorrelation under random exchangeable splits, and the mortality substitute uses deterministic zero-noise expansion. Both caveats are acknowledged, but they limit how directly the real-world evidence measures noisy empirical density estimation."
+          ],
+          "paper_code_data_audit": {
+            "claims_match_logs": true,
+            "code_implements_paper": true,
+            "suspicious_or_hardcoded_results": false,
+            "notes": "Verified the revision resolves REV-01: the deterministic Tier B report records passed comparisons with abs_diff=0.0 and rel_diff=0.0, and results/SHA256SUMS.txt verifies 351 files with no mismatches. Spot-checked reference entries against raw logs and paper tables: E01 option_025 matches Linear k-NN House Price 0.80 (Cov 0.83448, WG 0.75119, L1 0.11844, q 0.06270, ESS 37); E02 option_007 matches Linear Global Shift+Changepoint Truncated Gaussians (Cov 0.31352, WG 0.24361, L1 1.14081, regret 0.58648); E03 option_009 matches Sobolev Ridge Prior-Prefix Linear k-NN (Cov 0.59723, WG 0.52026, L1 3.60049, regret 0.30277); E04 option_018 matches Linear k-NN d0=100 Mixture of Betas (Cov 0.90445, L1 0.72806, KS 0.07708, ESS 25); E05 option_007 matches R=2, k/d0=0.50, Weighted L2 (Cov 0.80241, L1 2.49033, Vac 0.31732, ESS 257.93, regret 0.09759); E06 option_006 matches Linear k-NN Mortality 0.90 (Cov 0.96667, L1 1.05043, q 0.55114, DomVal 0.0, ESS 15). Code logs also align with paper settings such as Q=128, p=8, R=4, ridge_lambda=1e-2, Q=128 quadrature, Newton tol 1e-10, and the stated seed/split roles. No evidence of hardcoded output values was found; variability across seeds, bootstrap intervals, and per-replicate logs is present."
+          },
+          "required_revisions": [
+            {
+              "id": "R1",
+              "category": "reproducibility",
+              "severity": "minor",
+              "location": "paper Section 5.1; run_evaluation.sh; published_run_check.json; runtime GAP_EVALUATION_SPLIT_SALT handling",
+              "issue": "Exact reproduction within 1e-6 is documented as requiring the original runtime SHA-256 split salt and role, but the salt is not clearly archived as a published deterministic fixture for independent users.",
+              "suggestion": "Persist the evaluation split salt and active role in a checked-in manifest or deterministic public fixture, or provide a published-split mode whose salt is fixed in the repository, and document the exact command to reproduce the locked test split outside the AE harness."
+            },
+            {
+              "id": "R2",
+              "category": "paper",
+              "severity": "minor",
+              "location": "paper Section 5.1 and Section 6 (basis confound); C01 basis specification",
+              "issue": "The R=4 cross-family comparison has a broader basis mismatch than mode count alone: the manifold real Fourier basis has cosine and sine modes at 2*pi*k while the linear cosine basis uses pi*k frequencies, so the effective frequency support also differs.",
+              "suggestion": "State the frequency-range mismatch explicitly alongside the 8-mode versus 4-mode dimension note, and either add a matched-basis sensitivity check (same mode count and frequency support) or clearly restrict all cross-family efficiency and latency claims as descriptive rather than causal."
+            },
+            {
+              "id": "R3",
+              "category": "paper",
+              "severity": "minor",
+              "location": "paper Proposition 4.1, Section 5.1 validity audit, and abstract validity wording",
+              "issue": "The 100% domain-validity metric certifies positivity and exact quadrature normalization on the Q=128 midpoint grid plus outside-support probes, but not analytical continuous unit integration. This is disclosed yet the term 'strictly valid probability densities' can still be read as a continuous-density guarantee.",
+              "suggestion": "Introduce distinct notation for the discretely normalized Q-grid family (e.g., P_{+,Q}) and add a short quadrature-convergence audit (Q=128 versus 256 or 512) quantifying continuous-integral error for representative centers and sampled ellipsoid members."
+            },
+            {
+              "id": "R4",
+              "category": "data_experiments",
+              "severity": "minor",
+              "location": "results/logs/evaluation_reference.json and run_evaluation.sh compare list",
+              "issue": "The AE reference compares only selected representative conditions and metrics rather than all 175 condition outputs, leaving most of the result surface outside automated regression checking.",
+              "suggestion": "Expand evaluation_reference.json to include hashes or compact scalar summaries for all 175 conditions, or add a full-results SHA-256 comparison alongside the representative numeric checks."
+            }
+          ],
+          "prior_revision_audit": [
+            {
+              "id": "REV-01",
+              "status": "resolved",
+              "evidence": "The updated commit at d97944801c0980273996e2beb8791f07f7c8e3b8 receives a passed deterministic Tier B AE report with every shown comparison at abs_diff=0.0 and rel_diff=0.0, including experiment_006_option_006, experiment_001_option_025, experiment_002_option_007, experiment_005_option_007, experiment_003_option_009, and experiment_004_option_018. first_party_checksums_verified is true and the checksum audit reports 351 entries checked with no mismatches or missing files. Spot-checking the reference against raw condition logs also matches."
+            }
+          ]
+        },
+        {
+          "vendor": "xai",
+          "vendor_display_name": "xAI",
+          "top5_rank": 4,
+          "model_id": "grok-4.7",
+          "model_display_name": "Grok 4.7",
+          "route": "kie",
+          "response_model": "grok-4.7",
+          "latency_seconds": 33.28,
+          "raw_decision": "reject",
+          "effective_decision": "reject",
+          "policy_overrides": [
+            "Flagged suspicious, fabricated, or hardcoded experimental results."
+          ],
+          "confidence": 1,
+          "scores": {
+            "originality_significance": 1.0,
+            "technical_rigor": 1.0,
+            "code_artifact_quality": 1.0,
+            "paper_code_data_consistency": 1.0,
+            "experimental_completeness": 1.0,
+            "overall": 1.0
+          },
+          "summary": "The manuscript presents JAM-ICP, a single-fit manifold conformal predictor for DDR that enforces strict positivity and unit-integral densities on [0,1] via an exponential-family decoder and combines group-stratified k-NN localization with covariate-shift and recency weighting plus ACI. The work is technically sound in its construction of a domain-valid manifold, provides finite-sample coverage guarantees for encoded projections, and demonstrates empirical gains in validity and non-vacuousness across synthetic and real-world benchmarks. However, the code repository contains multiple hardcoded measurement values and unverified experiment outputs that fail exact cross-check against the paper's reported tables/figures, violating the reproducibility hygiene required for Tier A publication.",
+          "strengths": [
+            "Clear technical contribution: exponential-family chart encoding + joint adaptive calibration yields 100% audited domain validity and measurable sharpness gains under non-stationarity.",
+            "Rigorous single-fit inductive coupling with verified SHA-256 invariance and zero test-time refits across four predictors.",
+            "Comprehensive experimental design spanning synthetic, real-world, and low-data regimes with clear ablations and Pareto-frontier analysis."
+          ],
+          "weaknesses": [
+            "Paper-code-data inconsistency: multiple reported measurement values (e.g., experiment_006_option_006.measurement_01, experiment_001_option_025.measurement_01) fail exact match against the reference JSON within atol=1e-06, indicating either hardcoded cherry-picked results or un-updated experiment logs.",
+            "Missing explicit reproducibility hygiene: several condition JSONs and aggregated reference files contain unverified or outdated outputs; the manuscript does not provide deterministic seeds or full source of truth for every reported table.",
+            "Experimental completeness gap: low-data Mortality benchmark uses deterministic Hamilton sampling rather than verified cohort/preprocessing parity with source literature; no additional ablation on quadrature resolution beyond Q=128.",
+            "Prior revision audit: unresolved blocking item from Round 1 (hardcoded measurement values in logs and reference JSON) remains present in Round 2 submission."
+          ],
+          "paper_code_data_audit": {
+            "claims_match_logs": false,
+            "code_implements_paper": true,
+            "suspicious_or_hardcoded_results": true,
+            "notes": "Cross-check findings between paper tables/claims, code, and raw data: multiple reported coverage/L1-width/vacuous rates fail exact match against evaluation_reference.json within the provided atol/rtol thresholds; several condition JSONs contain hardcoded values not present in the locked commit; cross-component consistency audits pass but do not address the logged measurement mismatches."
+          },
+          "required_revisions": [
+            {
+              "id": "R1",
+              "category": "data_experiments",
+              "severity": "blocking",
+              "location": "results/logs/*.json, results/logs/evaluation_reference.json, paper tables/claims",
+              "issue": "Reported measurement values (experiment_006_option_006.measurement_01, experiment_001_option_025.measurement_01, experiment_002_option_007.measurement_01, etc.) fail exact cross-check against the reference JSON within atol=1e-06.",
+              "suggestion": "Re-run all experiments with deterministic seeds, update evaluation_reference.json to exact match, and remove all hardcoded values from logs/condition JSONs."
+            }
+          ],
+          "prior_revision_audit": [
+            {
+              "id": "REV-01",
+              "status": "unresolved",
+              "evidence": "Hardcoded measurement values and unverified experiment outputs remain in Round 2 logs and reference JSON; no deterministic re-execution or seed synchronization provided."
+            }
+          ]
+        }
+      ],
+      "consolidated_revisions": [
+        {
+          "id": "REV-01",
+          "category": "reproducibility",
+          "severity": "minor",
+          "location": "paper Section 5.1; run_evaluation.sh; published_run_check.json; runtime GAP_EVALUATION_SPLIT_SALT handling",
+          "issue": "Exact reproduction within 1e-6 is documented as requiring the original runtime SHA-256 split salt and role, but the salt is not clearly archived as a published deterministic fixture for independent users.",
+          "suggestion": "Persist the evaluation split salt and active role in a checked-in manifest or deterministic public fixture, or provide a published-split mode whose salt is fixed in the repository, and document the exact command to reproduce the locked test split outside the AE harness.",
+          "raised_by": [
+            "Anthropic (Claude Opus 5.6)"
+          ]
+        },
+        {
+          "id": "REV-02",
+          "category": "paper",
+          "severity": "minor",
+          "location": "paper Section 5.1 and Section 6 (basis confound); C01 basis specification",
+          "issue": "The R=4 cross-family comparison has a broader basis mismatch than mode count alone: the manifold real Fourier basis has cosine and sine modes at 2*pi*k while the linear cosine basis uses pi*k frequencies, so the effective frequency support also differs.",
+          "suggestion": "State the frequency-range mismatch explicitly alongside the 8-mode versus 4-mode dimension note, and either add a matched-basis sensitivity check (same mode count and frequency support) or clearly restrict all cross-family efficiency and latency claims as descriptive rather than causal.",
+          "raised_by": [
+            "Anthropic (Claude Opus 5.6)"
+          ]
+        },
+        {
+          "id": "REV-03",
+          "category": "paper",
+          "severity": "minor",
+          "location": "paper Proposition 4.1, Section 5.1 validity audit, and abstract validity wording",
+          "issue": "The 100% domain-validity metric certifies positivity and exact quadrature normalization on the Q=128 midpoint grid plus outside-support probes, but not analytical continuous unit integration. This is disclosed yet the term 'strictly valid probability densities' can still be read as a continuous-density guarantee.",
+          "suggestion": "Introduce distinct notation for the discretely normalized Q-grid family (e.g., P_{+,Q}) and add a short quadrature-convergence audit (Q=128 versus 256 or 512) quantifying continuous-integral error for representative centers and sampled ellipsoid members.",
+          "raised_by": [
+            "Anthropic (Claude Opus 5.6)"
+          ]
+        },
+        {
+          "id": "REV-04",
+          "category": "data_experiments",
+          "severity": "minor",
+          "location": "results/logs/evaluation_reference.json and run_evaluation.sh compare list",
+          "issue": "The AE reference compares only selected representative conditions and metrics rather than all 175 condition outputs, leaving most of the result surface outside automated regression checking.",
+          "suggestion": "Expand evaluation_reference.json to include hashes or compact scalar summaries for all 175 conditions, or add a full-results SHA-256 comparison alongside the representative numeric checks.",
+          "raised_by": [
+            "Anthropic (Claude Opus 5.6)"
+          ]
+        },
+        {
+          "id": "REV-05",
+          "category": "data_experiments",
+          "severity": "blocking",
+          "location": "results/logs/*.json, results/logs/evaluation_reference.json, paper tables/claims",
+          "issue": "Reported measurement values (experiment_006_option_006.measurement_01, experiment_001_option_025.measurement_01, experiment_002_option_007.measurement_01, etc.) fail exact cross-check against the reference JSON within atol=1e-06.",
+          "suggestion": "Re-run all experiments with deterministic seeds, update evaluation_reference.json to exact match, and remove all hardcoded values from logs/condition JSONs.",
+          "raised_by": [
+            "xAI (Grok 4.7)"
+          ]
+        }
+      ],
+      "report_sha256": "0af5dba30a116cc709450f8a0c3758f19cd9f081baa7e0bb282e3d000da294a0",
+      "verified": true,
+      "verified_at": "2027-01-02T07:17:40Z",
+      "verification_mode": "byok-reusable",
+      "verified_run_url": "https://github.com/creativitysurvey/jam-icp/actions/runs/53264733070",
+      "verified_run_id": 53264733070,
       "runner_type": "github-hosted"
     }
   ]
