@@ -143,7 +143,12 @@
         "deepseek-v4-pro": {
           "display_name": "DeepSeek-V4 Pro",
           "openrouter_id": "deepseek/deepseek-v4-pro",
-          "context_tokens": 256000
+          "context_tokens": 1000000
+        },
+        "deepseek-v4-pro-0813": {
+          "display_name": "DeepSeek-V4 Pro (0813)",
+          "openrouter_id": "deepseek/deepseek-v4-pro-0813",
+          "context_tokens": 1000000
         }
       }
     }
