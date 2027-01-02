@@ -1,5 +1,5 @@
 {
-  "updated_at": "2027-01-01T17:42:32Z",
+  "updated_at": "2027-01-02T05:22:05Z",
   "papers": [
     {
       "id": "jca-2026-frozenecho",
@@ -52,7 +52,7 @@
       "entry_cmd": "bash run_all.sh",
       "submission_issue": 8,
       "indexed_at": "2027-01-01T05:13:32Z",
-      "updated_at": "2027-01-01T17:42:32Z",
+      "updated_at": "2027-01-02T05:22:05Z",
       "stars": 0,
       "forks": 0,
       "stars_30d_delta": 0,
@@ -66,7 +66,23 @@
       "ae_env_type": "python_venv",
       "ae_hardware": "cpu",
       "ae_verified_at": "2027-01-01T17:42:32Z",
-      "ae_report": "data/ae/jca-2027-jam-icp.json"
+      "ae_report": "data/ae/jca-2027-jam-icp.json",
+      "review_report": "data/reviews/jca-2027-jam-icp.json",
+      "review_round": 1,
+      "review_status": "rejected",
+      "review_commit_sha": "92eed5d75dca4cf18c5a47b7ae17662e7486ccd2",
+      "review_models": [
+        "claude-opus-5-6",
+        "grok-4.7"
+      ],
+      "review_vendors": [
+        "anthropic",
+        "xai"
+      ],
+      "review_score": 1.0,
+      "review_mode": "byok-reusable",
+      "review_verified_at": "2027-01-02T05:22:05Z",
+      "review_run_url": "https://github.com/creativitysurvey/jam-icp/actions/runs/53253082802"
     }
   ]
 }
