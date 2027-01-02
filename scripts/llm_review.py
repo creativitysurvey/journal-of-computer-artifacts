@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import functools
 import hashlib
 import io
 import json
@@ -1754,18 +1753,57 @@ def missing_review_fields(raw: dict[str, Any]) -> list[str]:
     return missing + ([] if isinstance(raw.get("required_revisions"), list) else ["required_revisions"])
 
 
-def obtain_review(ask: Any, model_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
-    """A complete review; an incomplete one is asked for once more and never scored."""
-    for last in (False, True):
-        raw, usage = ask()
+def review_questions(raw: dict[str, Any], packet: dict[str, Any], policy: dict[str, Any]) -> list[str]:
+    """What a reviewer is asked to settle before a review counts: contradictions in it, and findings of false data."""
+    questions = []
+    decision, overall = str(raw["decision"]).strip().lower(), float(raw["scores"]["overall"])
+    least = float(policy.get("min_overall_score", 7.0))
+    if (decision == "accept") != (overall >= least) and decision != "revise":
+        questions.append(
+            f"Your decision is `{decision}`, but your overall score is {overall:g} on the scale from 1 to 10, where {least:g} is "
+            "the least for acceptance. Which of the two is your judgment? Correct the other, and check that every score uses this scale.")
+    audit = raw["paper_code_data_audit"]
+    if audit["suspicious_or_hardcoded_results"] or not audit["claims_match_logs"]:
+        details = [item for comparison in (packet.get("tier_b_ae") or {}).get("comparisons", [])
+                   for item in comparison.get("details") or []]
+        measured = ""
+        if details:
+            failed = [item["metric"] for item in details if not item.get("passed")]
+            largest = max(float(item.get("abs_diff") or 0) for item in details)
+            measured = (
+                f" For comparison, the journal's own rerun of this commit compared {len(details)} values with the repository's "
+                f"reference file: {len(failed)} failed{': ' + ', '.join(failed[:20]) if failed else ''}, and the largest absolute "
+                f"difference was {largest:g}. It says nothing about values that it did not compare.")
+        questions.append(
+            "You report results that are suspicious or do not match. In `paper_code_data_audit.notes`, name for each case the file "
+            "and the field, and quote the two values that differ, or the line of code that fixes a result. Keep the finding if "
+            "this evidence supports it, and withdraw it if you cannot give any." + measured)
+    return questions
+
+
+def obtain_review(
+    ask: Any, model_id: str, packet: dict[str, Any], policy: dict[str, Any]
+) -> tuple[dict[str, Any], dict[str, Any], list[str]]:
+    """A complete review, and the questions that its reviewer answered before it; the second answer stands."""
+    note, questions = "", []
+    for attempt in range(3):
+        raw, usage = ask(note)
         missing = missing_review_fields(raw)
-        if not missing:
-            return raw, usage
-        problem = f"{model_id} left out {', '.join(missing)} (fields given: {', '.join(map(str, raw))[:300]})"
-        if last:
-            raise RuntimeError(f"Incomplete review: {problem}")
-        print(f"Warning: {problem}; asking again", file=sys.stderr)
-    raise AssertionError("unreachable")
+        if missing:
+            problem = f"{model_id} left out {', '.join(missing)} (fields given: {', '.join(map(str, raw))[:300]})"
+            if attempt == 2:
+                break
+            print(f"Warning: {problem}; asking again", file=sys.stderr)
+            continue
+        if questions or attempt == 2:
+            return raw, usage, questions
+        questions = review_questions(raw, packet, policy)
+        if not questions:
+            return raw, usage, []
+        print(f"{model_id} is asked to settle: {' | '.join(questions)}", file=sys.stderr)
+        note = ("\n\nYour first answer was:\n" + json.dumps(raw, ensure_ascii=False) + "\n\nBefore it counts, settle this:\n- "
+                + "\n- ".join(questions) + "\n\nThe judgment stays yours. Return the complete review again in the same form.")
+    raise RuntimeError(f"Incomplete review: {problem}")
 
 
 def normalize_single_review(
@@ -2150,20 +2188,17 @@ def run_llm_review(
     reviews: list[dict[str, Any]] = []
     for spec in committee:
         if spec["route"] == "cli":
-            ask = functools.partial(
-                call_cli_reviewer, spec=spec, system_prompt=SYSTEM_PROMPT, user_prompt=build_cli_prompt(packet),
-                env=env_map, repo_dir=repo_dir)
+            def ask(note: str, spec: dict[str, Any] = spec) -> tuple[dict[str, Any], dict[str, Any]]:
+                return call_cli_reviewer(
+                    spec=spec, system_prompt=SYSTEM_PROMPT, user_prompt=build_cli_prompt(packet) + note, env=env_map,
+                    repo_dir=repo_dir)
         else:
-            ask = functools.partial(
-                call_llm_reviewer,
-                spec=spec,
-                system_prompt=SYSTEM_PROMPT,
-                user_prompt=user_prompt,
-                env=env_map,
-                config=config,
-            )
-        raw_out, usage = obtain_review(ask, spec["model_id"])
+            def ask(note: str, spec: dict[str, Any] = spec) -> tuple[dict[str, Any], dict[str, Any]]:
+                return call_llm_reviewer(
+                    spec=spec, system_prompt=SYSTEM_PROMPT, user_prompt=user_prompt + note, env=env_map, config=config)
+        raw_out, usage, questions = obtain_review(ask, spec["model_id"], packet, policy)
         normalized = normalize_single_review(raw_out, spec, usage, policy)
+        normalized["questions_answered"] = questions
         reviews.append(normalized)
 
     checksums_verified = bool(packet["experiment_data"]["checksums_audit"].get("verified"))
