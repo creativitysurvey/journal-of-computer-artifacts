@@ -84,11 +84,6 @@ jobs:
         run: pip install --quiet -r jca-engine/scripts/requirements.txt
 
       - name: Setup Node for the Author's LLM CLIs
-        if: |
-          secrets.CODEX_AUTH_JSON != '' ||
-          secrets.CLAUDE_CODE_OAUTH_TOKEN != '' ||
-          secrets.GEMINI_OAUTH_CREDS_JSON != '' ||
-          secrets.DEEPSEEK_CLI_API_KEY != ''
         uses: actions/setup-node@v4
         with:
           node-version: "22"

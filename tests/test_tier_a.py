@@ -322,6 +322,15 @@ class TestReviewersChooseTheEvidence(unittest.TestCase):
         self.assertLess(llm_review.evidence_scale([large, small]), 1.0)
 
 
+class TestWorkflowConditions(unittest.TestCase):
+    def test_conditions_do_not_use_secrets(self) -> None:
+        """GitHub rejects a whole workflow file when an `if` refers to the secrets context."""
+        for path in sorted((Path(__file__).resolve().parents[1] / ".github" / "workflows").glob("*.yml")):
+            for name, job in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].items():
+                for part in [job, *job.get("steps", [])]:
+                    self.assertNotIn("secrets.", str(part.get("if", "")), f"{path.name}: {name}")
+
+
 class TestAuthorCliReviewer(unittest.TestCase):
     TOKEN = "test-cli-login"
 
@@ -441,6 +450,7 @@ class TestAuthorCliReviewer(unittest.TestCase):
                     json.dumps({"text": accept_str, "stopReason": "end_turn", "modelUsage": {"grok-4.7": {}}}),
                     lambda seen: (
                         self.assertEqual(seen["cmd"][seen["cmd"].index("--tools") + 1], "read_file,grep,list_dir"),
+                        self.assertEqual(seen["cmd"][seen["cmd"].index("--system-prompt-override") + 1], "sys"),
                         self.assertNotIn("GROK_CLI_CHAT_PROXY_BASE_URL", seen["env"]),
                         self.assertTrue((Path(seen["env"]["GROK_HOME"]) / "auth.json").is_file()),
                     ),
