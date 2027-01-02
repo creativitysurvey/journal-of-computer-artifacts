@@ -44,7 +44,6 @@ ALLOWED_API_HOSTS = frozenset(
         "api.openai.com",
         "api.anthropic.com",
         "generativelanguage.googleapis.com",
-        "api.x.ai",
         "api.deepseek.com",
         "openrouter.ai",
         "api.kie.ai",
@@ -295,9 +294,9 @@ def select_committee(
             f"JCA Tier A requires a multi-vendor Top-5 committee of at least {min_reviewers} models "
             f"from >= {min_vendors} distinct Top-5 vendors (found {len(selected)} model(s) across "
             f"{len(distinct_vendors)} vendor(s)). Configure at least two of: "
-            "OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY, XAI_API_KEY, DEEPSEEK_API_KEY "
+            "OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY, DEEPSEEK_API_KEY "
             "(or a single KIE_API_KEY / OPENROUTER_API_KEY). Official CLI logins (CODEX_AUTH_JSON, "
-            "CLAUDE_CODE_OAUTH_TOKEN, GEMINI_OAUTH_CREDS_JSON, GROK_AUTH_JSON, DEEPSEEK_CLI_API_KEY) "
+            "CLAUDE_CODE_OAUTH_TOKEN, GEMINI_OAUTH_CREDS_JSON, DEEPSEEK_CLI_API_KEY) "
             "can replace their corresponding vendor API keys."
         )
     return selected
@@ -1189,25 +1188,6 @@ def call_cli_reviewer(
             ]
             stdin_text = user_prompt
 
-        elif driver == "grok":
-            grok_home = home / ".grok"
-            _write_json_secret_file(raw_secret, grok_home / "auth.json", cli["env_key"])
-            prompt_file = tmp_path / "prompt.txt"
-            prompt_file.write_text(user_prompt, encoding="utf-8")
-            cli_env.update({
-                "GROK_HOME": str(grok_home),
-                "GROK_DISABLE_AUTOUPDATER": "1",
-                "GROK_MEMORY": "0",
-            })
-            cmd = [
-                cli["command"], "--prompt-file", str(prompt_file), "--cwd", str(work),
-                "--model", spec["model_id"], "--output-format", "json",
-                "--tools", "read_file,grep,list_dir",
-                "--disallowed-tools", "Agent,web_search,web_fetch,run_terminal_cmd",
-                "--disable-web-search", "--no-subagents", "--no-auto-update",
-                "--system-prompt-override", system_prompt,
-            ]
-
         elif driver == "dsh":
             dsh_home = home / ".dsh"
             dsh_home.mkdir(parents=True, exist_ok=True)
@@ -1328,28 +1308,6 @@ def call_cli_reviewer(
         return extract_json_object(str(answer["response"])), {
             "route": "cli", "endpoint": endpoint_label, "model_sent": spec["model_id"],
             "response_model": resp_model, "tokens": stats, "turns": 0, "latency_seconds": latency,
-        }
-
-    if driver == "grok":
-        try:
-            answer = json.loads(stdout)
-        except json.JSONDecodeError:
-            answer = {}
-        if done.returncode != 0 or not isinstance(answer, dict) or answer.get("error") or "text" not in answer:
-            detail = str(answer.get("error") if isinstance(answer, dict) and answer.get("error") else stderr or stdout)
-            raise RuntimeError(f"{cli['command']} ({spec['model_id']}) failed: {_redact_secrets(detail, secret_strings)[-400:]}")
-        models = answer.get("modelUsage") if isinstance(answer.get("modelUsage"), dict) else {}
-        if models:
-            used = [m for m in models if _model_matches(m, spec["model_id"])]
-            if not used:
-                raise RuntimeError(f"{cli['command']} answered with {sorted(models)} instead of `{spec['model_id']}`.")
-            resp_model = used[0]
-        else:
-            resp_model = spec["model_id"]
-        return extract_json_object(str(answer["text"])), {
-            "route": "cli", "endpoint": endpoint_label, "model_sent": spec["model_id"],
-            "response_model": resp_model, "tokens": answer.get("usage", {}), "turns": answer.get("num_turns", 0),
-            "latency_seconds": latency,
         }
 
     # driver == "dsh"
@@ -1699,7 +1657,7 @@ def call_llm_reviewer(
         usage["response_model"] = data.get("modelVersion", model_sent)
 
     else:
-        # OpenAI-compatible direct vendor API (xAI Grok, DeepSeek)
+        # OpenAI-compatible direct vendor API (DeepSeek)
         endpoint = _assert_official_endpoint(spec["endpoint"])
         model_sent = spec["model_id"]
         usage["endpoint"] = endpoint
