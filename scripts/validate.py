@@ -251,9 +251,45 @@ def main() -> int:
         "status": "active",
     }
     if same_commit and existing:
-        for k in ("ae_run_url", "ae_runner_type", "ae_reproducer_type", "ae_env_type", "ae_hardware", "ae_verified_at", "ae_report"):
+        for k in (
+            "ae_run_url", "ae_runner_type", "ae_reproducer_type", "ae_env_type",
+            "ae_hardware", "ae_verified_at", "ae_report",
+            "review_status", "review_commit_sha", "review_round", "review_models",
+            "review_vendors", "review_score", "review_mode", "review_verified_at",
+            "review_run_url", "review_report",
+        ):
             if k in existing:
                 entry[k] = existing[k]
+    else:
+        review_file = Path("data/reviews") / f"{paper_id}.json"
+        if review_file.is_file():
+            try:
+                rev_hist = json.loads(review_file.read_text(encoding="utf-8"))
+                rounds = rev_hist.get("rounds") or []
+                if rounds:
+                    entry["review_report"] = f"data/reviews/{paper_id}.json"
+                    entry["review_round"] = len(rounds)
+                matched_rev = next(
+                    (
+                        r for r in reversed(rounds)
+                        if str(r.get("commit_sha", "")).strip() == commit_sha and r.get("verified") is True
+                    ),
+                    None,
+                )
+                if matched_rev:
+                    dec = str(matched_rev.get("committee_decision", "revise")).strip().lower()
+                    status_map = {"accept": "accepted", "revise": "revise", "reject": "rejected"}
+                    entry["review_status"] = status_map.get(dec, "revise")
+                    entry["review_commit_sha"] = commit_sha
+                    entry["review_models"] = matched_rev.get("models", [])
+                    entry["review_vendors"] = matched_rev.get("vendors", [])
+                    entry["review_score"] = matched_rev.get("average_overall_score", 0.0)
+                    entry["review_mode"] = matched_rev.get("verification_mode", "")
+                    entry["review_verified_at"] = matched_rev.get("verified_at", "")
+                    if matched_rev.get("verified_run_url"):
+                        entry["review_run_url"] = matched_rev["verified_run_url"]
+            except Exception:
+                pass
 
     if existing:
         db["papers"] = [entry if p["id"] == paper_id else p for p in db["papers"]]

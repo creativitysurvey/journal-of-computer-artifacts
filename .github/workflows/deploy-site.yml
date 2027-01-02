@@ -6,9 +6,10 @@ on:
     paths:
       - "data/papers.json"
       - "data/ae/**"
+      - "data/reviews/**"
       - "site/**"
   workflow_run:
-    workflows: ["Sync Stars & Tiers", "Validate Submission", "Verify Artifact Evaluation"]
+    workflows: ["Sync Stars & Tiers", "Validate Submission", "Verify Artifact Evaluation", "Run Tier A LLM Review", "Verify LLM Review"]
     types: [completed]
   workflow_dispatch:
 
@@ -33,11 +34,14 @@ jobs:
 
       - name: Assemble Static Bundle
         run: |
-          mkdir -p _dist/data/ae
+          mkdir -p _dist/data/ae _dist/data/reviews
           cp -r site/* _dist/
           cp data/papers.json _dist/data/papers.json
           if [ -d data/ae ]; then
             cp -r data/ae/* _dist/data/ae/ 2>/dev/null || true
+          fi
+          if [ -d data/reviews ]; then
+            cp -r data/reviews/* _dist/data/reviews/ 2>/dev/null || true
           fi
 
       - uses: actions/configure-pages@v5

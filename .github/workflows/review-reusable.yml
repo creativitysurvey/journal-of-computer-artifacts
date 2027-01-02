@@ -1,0 +1,122 @@
+name: JCA Official Tier A LLM Review (Reusable BYOK)
+
+on:
+  workflow_call:
+    inputs:
+      commit_sha:
+        description: "40-character commit SHA to review (locked submission commit or revised draft commit)"
+        required: true
+        type: string
+      paper_id:
+        description: "Optional JCA Artifact ID (enables multi-round revision diffing & Tier B AE cross-check)"
+        required: false
+        default: ""
+        type: string
+      models:
+        description: "Optional comma-separated Top-5 model IDs from JCA allowlist (>=2 distinct vendors)"
+        required: false
+        default: ""
+        type: string
+    secrets:
+      OPENAI_API_KEY:
+        required: false
+      ANTHROPIC_API_KEY:
+        required: false
+      GEMINI_API_KEY:
+        required: false
+      XAI_API_KEY:
+        required: false
+      DEEPSEEK_API_KEY:
+        required: false
+      OPENROUTER_API_KEY:
+        required: false
+
+jobs:
+  review:
+    name: Run JCA Tier A LLM Review
+    # Strictly pinned to GitHub-hosted runners so official LLM API endpoints cannot be spoofed
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout Submission at Target Commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit_sha }}
+          fetch-depth: 0
+          path: submission
+
+      - name: Fetch Official JCA Tier A Review Engine
+        uses: actions/checkout@v4
+        with:
+          repository: journal-of-computer-artifacts/journal-of-computer-artifacts.github.io
+          ref: main
+          sparse-checkout: |
+            config/top5_models.json
+            scripts/llm_review.py
+            scripts/run_ae.py
+            scripts/requirements.txt
+            data/ae
+            data/reviews
+          path: jca-engine
+
+      - name: Setup Python for JCA Review Engine
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install JCA Engine Dependencies
+        run: pip install --quiet -r jca-engine/scripts/requirements.txt
+
+      - name: Execute Top-5 Multi-Vendor LLM Committee Review
+        id: run_review
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ github.token }}
+          JCA_PAPER_ID: ${{ inputs.paper_id }}
+          JCA_SUBMISSION_REPO: ${{ github.repository }}
+          JCA_REVIEW_MODELS: ${{ inputs.models }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          mkdir -p review-output
+          EXTRA_ARGS=()
+          if [ -n "${JCA_PAPER_ID}" ]; then
+            if [ -f "jca-engine/data/ae/${JCA_PAPER_ID}.json" ]; then
+              EXTRA_ARGS+=(--ae-report "jca-engine/data/ae/${JCA_PAPER_ID}.json")
+            fi
+            if [ -f "jca-engine/data/reviews/${JCA_PAPER_ID}.json" ]; then
+              EXTRA_ARGS+=(--prev-review "jca-engine/data/reviews/${JCA_PAPER_ID}.json")
+            fi
+          fi
+          python jca-engine/scripts/llm_review.py \
+            --repo-dir submission \
+            --commit-sha "${{ inputs.commit_sha }}" \
+            --paper-id "${JCA_PAPER_ID}" \
+            --repo-slug "${{ github.repository }}" \
+            --models "${JCA_REVIEW_MODELS}" \
+            --config jca-engine/config/top5_models.json \
+            --execution-mode byok-reusable \
+            --report-out review-output/review_report.json \
+            --summary-out review-output/review_summary.md \
+            "${EXTRA_ARGS[@]}"
+
+      - name: Publish Step Summary
+        if: always() && hashFiles('review-output/review_summary.md') != ''
+        run: cat review-output/review_summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload JCA LLM Review Report Artifact
+        if: always() && hashFiles('review-output/review_report.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: jca-llm-review-report
+          path: |
+            review-output/review_report.json
+            review-output/review_summary.md
+          retention-days: 90

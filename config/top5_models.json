@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "updated_at": "2027-01-01",
+  "description": "Authoritative JCA Tier A Top-5 frontier LLM allowlist and multi-vendor committee policy.",
+  "policy": {
+    "min_reviewers": 2,
+    "min_distinct_vendors": 2,
+    "require_unanimous_accept": true,
+    "min_overall_score": 7.0,
+    "min_dimension_score": 6.0,
+    "min_consistency_score": 7.0,
+    "min_experimental_rigor_score": 7.0,
+    "max_blocking_revisions": 0,
+    "max_review_rounds": 8
+  },
+  "vendors": {
+    "openai": {
+      "display_name": "OpenAI",
+      "top5_rank": 1,
+      "api_type": "openai_responses",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "fallback_endpoint": "https://api.openai.com/v1/chat/completions",
+      "env_key": "OPENAI_API_KEY",
+      "default_model": "gpt-6.3-astra",
+      "models": {
+        "gpt-6.3-astra": {
+          "display_name": "GPT-6.3 Astra",
+          "openrouter_id": "openai/gpt-6.3-astra",
+          "context_tokens": 1000000,
+          "reasoning_effort": "high"
+        },
+        "gpt-6.2-astra": {
+          "display_name": "GPT-6.2 Astra",
+          "openrouter_id": "openai/gpt-6.2-astra",
+          "context_tokens": 1000000,
+          "reasoning_effort": "high"
+        }
+      }
+    },
+    "anthropic": {
+      "display_name": "Anthropic",
+      "top5_rank": 2,
+      "api_type": "anthropic_messages",
+      "endpoint": "https://api.anthropic.com/v1/messages",
+      "env_key": "ANTHROPIC_API_KEY",
+      "default_model": "claude-fable-5-2",
+      "models": {
+        "claude-fable-5-2": {
+          "display_name": "Claude Fable 5.2",
+          "openrouter_id": "anthropic/claude-fable-5-2",
+          "context_tokens": 1000000
+        },
+        "claude-opus-5-6": {
+          "display_name": "Claude Opus 5.6",
+          "openrouter_id": "anthropic/claude-opus-5-6",
+          "context_tokens": 1000000
+        }
+      }
+    },
+    "google": {
+      "display_name": "Google DeepMind",
+      "top5_rank": 3,
+      "api_type": "gemini_generate_content",
+      "endpoint_template": "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+      "env_key": "GEMINI_API_KEY",
+      "default_model": "gemini-4-carbon",
+      "models": {
+        "gemini-4-carbon": {
+          "display_name": "Gemini 4 Carbon",
+          "openrouter_id": "google/gemini-4-carbon",
+          "context_tokens": 1000000
+        },
+        "gemini-3.1-pro-preview": {
+          "display_name": "Gemini 3.1 Pro",
+          "openrouter_id": "google/gemini-3.1-pro-preview",
+          "context_tokens": 1000000
+        }
+      }
+    },
+    "xai": {
+      "display_name": "xAI",
+      "top5_rank": 4,
+      "api_type": "openai_chat",
+      "endpoint": "https://api.x.ai/v1/chat/completions",
+      "env_key": "XAI_API_KEY",
+      "default_model": "grok-4.7",
+      "models": {
+        "grok-5": {
+          "display_name": "Grok 5",
+          "openrouter_id": "x-ai/grok-5",
+          "context_tokens": 500000
+        },
+        "grok-4.7": {
+          "display_name": "Grok 4.7",
+          "openrouter_id": "x-ai/grok-4.7",
+          "context_tokens": 500000
+        }
+      }
+    },
+    "deepseek": {
+      "display_name": "DeepSeek",
+      "top5_rank": 5,
+      "api_type": "openai_chat",
+      "endpoint": "https://api.deepseek.com/v1/chat/completions",
+      "env_key": "DEEPSEEK_API_KEY",
+      "default_model": "deepseek-v4-pro",
+      "models": {
+        "deepseek-v4-pro": {
+          "display_name": "DeepSeek-V4 Pro",
+          "openrouter_id": "deepseek/deepseek-v4-pro",
+          "context_tokens": 256000
+        }
+      }
+    }
+  },
+  "openrouter": {
+    "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+    "env_key": "OPENROUTER_API_KEY",
+    "default_committee": [
+      "openai/gpt-6.3-astra",
+      "anthropic/claude-fable-5-2"
+    ]
+  }
+}

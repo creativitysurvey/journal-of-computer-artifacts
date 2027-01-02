@@ -1,0 +1,699 @@
+#!/usr/bin/env python3
+"""Unit and end-to-end tests for JCA Tier A Top-5 LLM Committee Review & Dual-Lock AE."""
+from __future__ import annotations
+
+import base64
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+import yaml
+from pypdf import PdfWriter
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS_DIR = REPO_ROOT / "scripts"
+sys.path.insert(0, str(SCRIPTS_DIR))
+
+import llm_review  # noqa: E402
+import run_ae  # noqa: E402
+import validate  # noqa: E402
+import verify_ae  # noqa: E402
+import verify_review  # noqa: E402
+
+
+def _write_minimal_pdf(path: Path) -> None:
+    writer = PdfWriter()
+    writer.add_blank_page(width=612, height=792)
+    with path.open("wb") as fh:
+        writer.write(fh)
+
+
+def _create_git_submission(root: Path, metric_val: float = 0.91, extra_note: str = "v1") -> str:
+    """Create a real git-tracked submission repository and return its 40-char HEAD SHA."""
+    (root / "paper").mkdir(parents=True, exist_ok=True)
+    _write_minimal_pdf(root / "paper" / "main.pdf")
+    (root / "paper" / "main.tex").write_text(
+        f"\\section{{Results}}\nOur method achieves accuracy {metric_val:.2f} ({extra_note}).\n",
+        encoding="utf-8",
+    )
+    (root / "src").mkdir(parents=True, exist_ok=True)
+    (root / "src" / "run.py").write_text(
+        f"# {extra_note}\nprint('accuracy={metric_val:.2f}')\n", encoding="utf-8"
+    )
+    (root / "requirements.txt").write_text("numpy>=1.26\n", encoding="utf-8")
+
+    logs_dir = root / "results" / "logs"
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    metrics_file = logs_dir / "metrics.json"
+    metrics_file.write_text(json.dumps({"accuracy": metric_val, "note": extra_note}), encoding="utf-8")
+    csv_file = logs_dir / "ablation.csv"
+    csv_file.write_text(f"variant,accuracy\nbase,0.85\nfull,{metric_val:.2f}\n", encoding="utf-8")
+
+    sums = [
+        f"{run_ae.sha256_file(metrics_file)}  results/logs/metrics.json",
+        f"{run_ae.sha256_file(csv_file)}  results/logs/ablation.csv",
+    ]
+    (root / "results" / "SHA256SUMS.txt").write_text("\n".join(sums) + "\n", encoding="utf-8")
+
+    manifest = {
+        "title": "Synthetic Tier A Paper",
+        "authors": [{"name": "Alice Zhang"}],
+        "subfield": "AI & Machine Learning",
+        "license": "MIT",
+        "abstract": "Synthetic paper for testing Tier A Top-5 LLM review.",
+        "paper": {"pdf": "paper/main.pdf", "source": "paper/main.tex"},
+        "artifact": {
+            "code_dir": "src",
+            "env_file": "requirements.txt",
+            "entry_cmd": "python src/run.py",
+            "logs_dir": "results/logs",
+            "checksums": "results/SHA256SUMS.txt",
+        },
+    }
+    (root / "jca-manifest.yaml").write_text(yaml.safe_dump(manifest), encoding="utf-8")
+
+    if not (root / ".git").exists():
+        subprocess.run(["git", "init", "-q"], cwd=str(root), check=True)
+        subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=str(root), check=True)
+        subprocess.run(["git", "config", "user.name", "Tester"], cwd=str(root), check=True)
+    subprocess.run(["git", "add", "."], cwd=str(root), check=True)
+    subprocess.run(["git", "commit", "-q", "-m", f"commit {extra_note}"], cwd=str(root), check=True)
+    return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(root), text=True).strip()
+
+
+def _sample_llm_json(
+    decision: str = "accept",
+    overall: float = 8.4,
+    consistency: float = 8.5,
+    experiments: float = 8.2,
+    suspicious: bool = False,
+    revisions: list[dict] | None = None,
+    prior_audit: list[dict] | None = None,
+) -> dict:
+    return {
+        "decision": decision,
+        "confidence": 4,
+        "scores": {
+            "originality_significance": 8.0,
+            "technical_rigor": 8.3,
+            "code_artifact_quality": 8.5,
+            "paper_code_data_consistency": consistency,
+            "experimental_completeness": experiments,
+            "overall": overall,
+        },
+        "summary": f"Structured review with decision={decision}.",
+        "strengths": ["Clear methodology", "Metrics match raw logs"],
+        "weaknesses": ["Minor notation typo"] if decision == "accept" else ["Missing ablation"],
+        "paper_code_data_audit": {
+            "claims_match_logs": not suspicious,
+            "code_implements_paper": not suspicious,
+            "suspicious_or_hardcoded_results": suspicious,
+            "notes": "Cross-checked paper table against metrics.json.",
+        },
+        "required_revisions": revisions or [],
+        "prior_revision_audit": prior_audit or [],
+    }
+
+
+class TestTop5AllowlistAndCommitteeSelection(unittest.TestCase):
+    def setUp(self) -> None:
+        self.cfg = llm_review.load_model_config()
+
+    def test_rejects_non_top5_model_and_non_official_endpoint(self) -> None:
+        with self.assertRaises(llm_review.ReviewConfigError):
+            llm_review.resolve_model_spec("gpt-3.5-turbo", self.cfg)
+        with self.assertRaises(llm_review.ReviewConfigError):
+            llm_review._assert_official_endpoint("https://evil-proxy.example.com/v1/chat/completions")
+        with self.assertRaises(llm_review.ReviewConfigError):
+            llm_review._assert_official_endpoint("http://api.openai.com/v1/responses")
+
+    def test_rejects_single_vendor_committee(self) -> None:
+        env = {"OPENAI_API_KEY": "sk-test"}
+        with self.assertRaises(llm_review.ReviewConfigError):
+            llm_review.select_committee(["gpt-6.3-astra", "gpt-6.2-astra"], env, self.cfg)
+        with self.assertRaises(llm_review.ReviewConfigError):
+            llm_review.select_committee(None, env, self.cfg)
+
+    def test_auto_selects_multi_vendor_direct_and_openrouter(self) -> None:
+        direct = llm_review.select_committee(
+            None,
+            {"OPENAI_API_KEY": "k1", "ANTHROPIC_API_KEY": "k2"},
+            self.cfg,
+        )
+        self.assertEqual(len(direct), 2)
+        self.assertEqual({m["vendor"] for m in direct}, {"openai", "anthropic"})
+        self.assertTrue(all(m["route"] == "direct" for m in direct))
+
+        via_or = llm_review.select_committee(None, {"OPENROUTER_API_KEY": "or-key"}, self.cfg)
+        self.assertEqual(len(via_or), 2)
+        self.assertEqual(len({m["vendor"] for m in via_or}), 2)
+        self.assertTrue(all(m["route"] == "openrouter" for m in via_or))
+
+
+class TestEvidencePacketAndProviderAdapters(unittest.TestCase):
+    def test_evidence_packet_and_multi_round_git_diff(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td) / "paper_repo"
+            sha1 = _create_git_submission(repo, metric_val=0.88, extra_note="round1")
+            sha2 = _create_git_submission(repo, metric_val=0.93, extra_note="round2")
+
+            prev_hist = {
+                "rounds": [
+                    {
+                        "round": 1,
+                        "commit_sha": sha1,
+                        "committee_decision": "revise",
+                        "average_overall_score": 6.5,
+                        "consolidated_revisions": [
+                            {"id": "REV-01", "category": "data_experiments", "severity": "blocking", "issue": "Add ablation"}
+                        ],
+                    }
+                ]
+            }
+            pkt = llm_review.build_evidence_packet(
+                repo_dir=repo,
+                commit_sha=sha2,
+                repo_slug="alice/paper",
+                prev_review_history=prev_hist,
+            )
+            self.assertEqual(pkt["round_number"], 2)
+            self.assertEqual(pkt["paper"]["pdf_pages"], 1)
+            self.assertTrue(pkt["experiment_data"]["checksums_audit"]["verified"])
+            self.assertEqual(pkt["experiment_data"]["total_files"], 2)
+            self.assertGreaterEqual(pkt["code"]["files_included"], 2)
+            self.assertIsNotNone(pkt["revision_diff"])
+            self.assertEqual(pkt["revision_diff"]["source"], "git")
+            self.assertIn("0.93", pkt["revision_diff"]["patch_excerpt"])
+
+    def test_all_provider_adapters_and_policy_overrides(self) -> None:
+        cfg = llm_review.load_model_config()
+        sample_str = json.dumps(_sample_llm_json("accept"))
+
+        class FakeResp:
+            def __init__(self, payload: dict):
+                self.status_code = 200
+                self._payload = payload
+                self.text = json.dumps(payload)
+
+            def json(self) -> dict:
+                return self._payload
+
+        def fake_post(url: str, **kwargs):
+            if "api.openai.com/v1/responses" in url:
+                return FakeResp({"output_text": sample_str, "model": "gpt-6.3-astra", "usage": {}})
+            if "api.anthropic.com/v1/messages" in url:
+                return FakeResp({"content": [{"type": "text", "text": sample_str}], "model": "claude-fable-5-2", "usage": {}})
+            if "generativelanguage.googleapis.com" in url:
+                return FakeResp({"candidates": [{"content": {"parts": [{"text": sample_str}]}}], "modelVersion": "gemini-4-carbon"})
+            if "api.x.ai" in url or "api.deepseek.com" in url or "openrouter.ai" in url:
+                return FakeResp({"choices": [{"message": {"content": sample_str}}], "model": kwargs["json"]["model"]})
+            raise AssertionError(f"Unexpected endpoint: {url}")
+
+        env = {
+            "OPENAI_API_KEY": "k1",
+            "ANTHROPIC_API_KEY": "k2",
+            "GEMINI_API_KEY": "k3",
+            "XAI_API_KEY": "k4",
+            "DEEPSEEK_API_KEY": "k5",
+            "OPENROUTER_API_KEY": "k6",
+        }
+        with mock.patch("requests.post", side_effect=fake_post):
+            for model_ref in (
+                "gpt-6.3-astra",
+                "claude-fable-5-2",
+                "gemini-4-carbon",
+                "grok-4.7",
+                "deepseek-v4-pro",
+                "openai/gpt-6.3-astra",
+            ):
+                spec = llm_review.resolve_model_spec(model_ref, cfg)
+                if "/" in model_ref:
+                    spec["route"] = "openrouter"
+                    spec["route_env_key"] = "OPENROUTER_API_KEY"
+                else:
+                    spec["route"] = "direct"
+                    spec["route_env_key"] = spec["env_key"]
+                parsed, _ = llm_review.call_llm_reviewer(spec, "sys", "usr", env, cfg)
+                self.assertEqual(parsed["decision"], "accept")
+
+        # Deterministic policy overrides
+        spec = llm_review.resolve_model_spec("gpt-6.3-astra", cfg)
+        low_score = llm_review.normalize_single_review(
+            _sample_llm_json("accept", overall=6.5), spec, {}, cfg["policy"]
+        )
+        self.assertEqual(low_score["effective_decision"], "revise")
+
+        blocking = llm_review.normalize_single_review(
+            _sample_llm_json(
+                "accept",
+                revisions=[{"id": "R1", "category": "code", "severity": "blocking", "location": "src/run.py", "issue": "bug", "suggestion": "fix"}],
+            ),
+            spec,
+            {},
+            cfg["policy"],
+        )
+        self.assertEqual(blocking["effective_decision"], "revise")
+
+        hardcoded = llm_review.normalize_single_review(
+            _sample_llm_json("accept", suspicious=True), spec, {}, cfg["policy"]
+        )
+        self.assertEqual(hardcoded["effective_decision"], "reject")
+
+
+class TestTierAVerificationAndDualLockPromotion(unittest.TestCase):
+    def _make_review_report(
+        self,
+        repo_dir: Path,
+        sha: str,
+        decisions: tuple[str, str] = ("accept", "accept"),
+        revisions_r1: list[dict] | None = None,
+        prev_review_path: Path | None = None,
+        run_id: str = "77777",
+        mode: str = "byok-reusable",
+    ) -> dict:
+        outputs = [
+            _sample_llm_json(decisions[0], revisions=revisions_r1 if decisions[0] != "accept" else []),
+            _sample_llm_json(decisions[1]),
+        ]
+        call_idx = {"i": 0}
+
+        def fake_call(spec, system_prompt, user_prompt, env, config, timeout_sec=300):
+            out = outputs[call_idx["i"]]
+            call_idx["i"] += 1
+            return out, {"response_model": spec["model_id"], "latency_seconds": 1.2}
+
+        env = {
+            "OPENAI_API_KEY": "k1",
+            "ANTHROPIC_API_KEY": "k2",
+            "GITHUB_RUN_ID": run_id,
+            "RUNNER_ENVIRONMENT": "github-hosted",
+        }
+        with mock.patch.object(llm_review, "call_llm_reviewer", side_effect=fake_call):
+            return llm_review.run_llm_review(
+                repo_dir=repo_dir,
+                commit_sha=sha,
+                paper_id="jca-2027-synth",
+                repo_slug="alice/synth",
+                prev_review_path=prev_review_path,
+                execution_mode=mode,
+                env=env,
+            )
+
+    def _build_review_zip(self, report: dict) -> bytes:
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("review_report.json", json.dumps(report))
+        return buf.getvalue()
+
+    def _official_review_caller_yaml(self) -> str:
+        return (
+            "name: JCA Tier A Review\n"
+            "on: [workflow_dispatch]\n"
+            "jobs:\n"
+            "  jca_review:\n"
+            "    uses: journal-of-computer-artifacts/journal-of-computer-artifacts.github.io/"
+            ".github/workflows/review-reusable.yml@main\n"
+            "    with:\n"
+            "      commit_sha: '1111111111111111111111111111111111111111'\n"
+        )
+
+    def _run_byok_verify(
+        self,
+        report: dict,
+        db_path: Path,
+        ae_dir: Path,
+        reviews_dir: Path,
+        badges_dir: Path,
+        *,
+        run_id: int = 77777,
+        job_labels: list[str] | None = None,
+        caller_yaml: str | None = None,
+    ):
+        zip_bytes = self._build_review_zip(report)
+        wf_text = caller_yaml if caller_yaml is not None else self._official_review_caller_yaml()
+        labels = job_labels if job_labels is not None else ["ubuntu-latest"]
+
+        def fake_get_json(path: str, headers, params=None):
+            if path.endswith(f"/actions/runs/{run_id}"):
+                return {
+                    "status": "completed",
+                    "conclusion": "success",
+                    "path": ".github/workflows/jca-review.yml",
+                    "head_sha": report["commit_sha"],
+                }
+            if "/contents/.github/workflows/jca-review.yml" in path:
+                return {"content": base64.b64encode(wf_text.encode("utf-8")).decode("ascii")}
+            if path.endswith("/jobs"):
+                return {
+                    "jobs": [
+                        {
+                            "name": "jca_review / Run JCA Tier A LLM Review",
+                            "conclusion": "success",
+                            "labels": labels,
+                        }
+                    ]
+                }
+            if path.endswith("/artifacts"):
+                return {
+                    "artifacts": [
+                        {
+                            "name": "jca-llm-review-report",
+                            "expired": False,
+                            "archive_download_url": "https://api.github.com/download/review",
+                        }
+                    ]
+                }
+            raise AssertionError(f"Unexpected API path: {path}")
+
+        url = f"/verify-review https://github.com/alice/synth/actions/runs/{run_id}"
+        with mock.patch.object(verify_review, "gh_get_json", side_effect=fake_get_json), mock.patch.object(
+            verify_review, "gh_download_artifact_zip", return_value=zip_bytes
+        ):
+            return verify_review.verify_review_run(
+                run_url=url,
+                db_path=db_path,
+                ae_dir=ae_dir,
+                reviews_dir=reviews_dir,
+                badges_dir=badges_dir,
+                issue_number=10,
+            )
+
+    def test_byok_rejects_self_hosted_forged_workflow_and_tampered_hash(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            repo = td_path / "repo"
+            sha = _create_git_submission(repo)
+            report = self._make_review_report(repo, sha)
+
+            db_path = td_path / "data" / "papers.json"
+            ae_dir = td_path / "data" / "ae"
+            reviews_dir = td_path / "data" / "reviews"
+            badges_dir = td_path / "site" / "badges"
+            db_path.parent.mkdir(parents=True, exist_ok=True)
+            db_path.write_text(
+                json.dumps(
+                    {
+                        "updated_at": "",
+                        "papers": [
+                            {
+                                "id": "jca-2027-synth",
+                                "title": "Synth",
+                                "repo": "alice/synth",
+                                "commit_sha": sha,
+                                "submission_issue": 10,
+                                "stars": 5,
+                                "tier": "B",
+                                "ae_status": "passed",
+                                "status": "active",
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            # 1) Reject self-hosted runner
+            ok, _, errs, _, _ = self._run_byok_verify(
+                report, db_path, ae_dir, reviews_dir, badges_dir, job_labels=["self-hosted", "linux"]
+            )
+            self.assertFalse(ok)
+            self.assertTrue(any("github-hosted" in e for e in errs))
+
+            # 2) Reject forged caller workflow with custom steps
+            forged = "name: Fake\non: [workflow_dispatch]\njobs:\n  x:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n"
+            ok2, _, errs2, _, _ = self._run_byok_verify(
+                report, db_path, ae_dir, reviews_dir, badges_dir, caller_yaml=forged
+            )
+            self.assertFalse(ok2)
+            self.assertTrue(any("exclusively call" in e for e in errs2))
+
+            # 3) Reject tampered report hash
+            tampered = dict(report)
+            tampered["average_overall_score"] = 9.9
+            ok3, _, errs3, _, _ = self._run_byok_verify(
+                tampered, db_path, ae_dir, reviews_dir, badges_dir
+            )
+            self.assertFalse(ok3)
+            self.assertTrue(any("integrity hash mismatch" in e for e in errs3))
+
+            # 4) Reject single-vendor report (even with valid hash!)
+            single_vendor = dict(report)
+            single_vendor["reviews"] = [report["reviews"][0]]
+            single_vendor["vendors"] = [report["reviews"][0]["vendor"]]
+            single_vendor["models"] = [report["reviews"][0]["model_id"]]
+            single_vendor["report_sha256"] = llm_review.compute_review_report_hash(single_vendor)
+            ok4, _, errs4, _, _ = self._run_byok_verify(
+                single_vendor, db_path, ae_dir, reviews_dir, badges_dir
+            )
+            self.assertFalse(ok4)
+            self.assertTrue(any("quorum not satisfied" in e for e in errs4))
+
+            # 5) Valid github-hosted run promotes Tier B -> Tier A immediately!
+            ok5, _, errs5, meta5, _ = self._run_byok_verify(
+                report, db_path, ae_dir, reviews_dir, badges_dir, job_labels=["ubuntu-latest"]
+            )
+            self.assertTrue(ok5, msg=errs5)
+            self.assertEqual(meta5["new_tier"], "A")
+            self.assertTrue(meta5["promoted_to_tier_a"])
+            badge = json.loads((badges_dir / "jca-2027-synth.json").read_text(encoding="utf-8"))
+            self.assertEqual(badge["message"], "Tier A | LLM Reviewed + AE | ★ 5")
+            self.assertEqual(badge["color"], "059669")
+
+    def test_full_iterative_loop_and_dual_lock_promotion_via_verify_ae(self) -> None:
+        """Round 1 REVISE (SHA1) -> Round 2 ACCEPT (SHA2) -> validate SHA2 -> verify_ae SHA2 -> Tier A."""
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            repo = td_path / "paper_repo"
+            sha1 = _create_git_submission(repo, metric_val=0.85, extra_note="v1")
+
+            cwd = td_path / "jca"
+            db_path = cwd / "data" / "papers.json"
+            ae_dir = cwd / "data" / "ae"
+            reviews_dir = cwd / "data" / "reviews"
+            badges_dir = cwd / "site" / "badges"
+            db_path.parent.mkdir(parents=True, exist_ok=True)
+            db_path.write_text(
+                json.dumps(
+                    {
+                        "updated_at": "",
+                        "papers": [
+                            {
+                                "id": "jca-2027-synth",
+                                "title": "Synthetic Tier A Paper",
+                                "repo": "alice/synth",
+                                "commit_sha": sha1,
+                                "submission_issue": 10,
+                                "stars": 12,
+                                "tier": "B",
+                                "ae_status": "passed",
+                                "indexed_at": "2027-01-01T00:00:00Z",
+                                "status": "active",
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            # Round 1 on SHA1: Reviewer 1 says REVISE, Reviewer 2 says ACCEPT -> committee REVISE
+            rep1 = self._make_review_report(
+                repo,
+                sha1,
+                decisions=("revise", "accept"),
+                revisions_r1=[
+                    {
+                        "id": "R1",
+                        "category": "data_experiments",
+                        "severity": "blocking",
+                        "location": "results/logs/ablation.csv",
+                        "issue": "Need updated ablation data",
+                        "suggestion": "Run full ablation and update paper + SHA256SUMS.txt",
+                    }
+                ],
+                mode="journal-hosted",
+            )
+            rep1_file = td_path / "r1.json"
+            rep1_file.write_text(json.dumps(rep1), encoding="utf-8")
+            ok1, _, errs1, meta1, _ = verify_review.record_local_review_report(
+                report_path=rep1_file,
+                db_path=db_path,
+                ae_dir=ae_dir,
+                reviews_dir=reviews_dir,
+                badges_dir=badges_dir,
+                paper_id="jca-2027-synth",
+            )
+            self.assertTrue(ok1, msg=errs1)
+            self.assertEqual(meta1["committee_decision"], "revise")
+            self.assertEqual(meta1["new_tier"], "B")  # NOT promoted to A
+
+            # Author revises paper, code & experiment data -> SHA2
+            sha2 = _create_git_submission(repo, metric_val=0.94, extra_note="v2-fixed")
+
+            # Round 2 on SHA2 (papers.json is still locked on SHA1!) -> ACCEPT
+            rep2 = self._make_review_report(
+                repo,
+                sha2,
+                decisions=("accept", "accept"),
+                prev_review_path=reviews_dir / "jca-2027-synth.json",
+                mode="journal-hosted",
+            )
+            self.assertEqual(rep2["round"], 2)
+            self.assertTrue(rep2["evidence_summary"]["has_revision_diff"])
+
+            rep2_file = td_path / "r2.json"
+            rep2_file.write_text(json.dumps(rep2), encoding="utf-8")
+            ok2, _, errs2, meta2, _ = verify_review.record_local_review_report(
+                report_path=rep2_file,
+                db_path=db_path,
+                ae_dir=ae_dir,
+                reviews_dir=reviews_dir,
+                badges_dir=badges_dir,
+                paper_id="jca-2027-synth",
+            )
+            self.assertTrue(ok2, msg=errs2)
+            self.assertEqual(meta2["committee_decision"], "accept")
+            self.assertFalse(meta2["same_commit"])
+            # Dual-Lock: SHA1 has AE, SHA2 has LLM Accept -> MUST NOT promote to Tier A!
+            self.assertEqual(meta2["new_tier"], "B")
+
+            # History must have both rounds and record accepted_commit_sha == sha2
+            hist = json.loads((reviews_dir / "jca-2027-synth.json").read_text(encoding="utf-8"))
+            self.assertEqual(len(hist["rounds"]), 2)
+            self.assertEqual(hist["accepted_commit_sha"], sha2)
+
+            # Now author updates locked submission commit to SHA2 via validate.py
+            manifest_txt = (repo / "jca-manifest.yaml").read_text(encoding="utf-8")
+            cs_txt = (repo / "results" / "SHA256SUMS.txt").read_text(encoding="utf-8")
+
+            def fake_validate_gh(path: str, params=None):
+                if path == "/repos/alice/synth":
+                    return {"private": False, "stargazers_count": 12, "forks_count": 1, "pushed_at": "2027-01-01T00:00:00Z"}
+                if path.startswith("/repos/alice/synth/commits/"):
+                    return {"sha": sha2}
+                if path.endswith("/contents/jca-manifest.yaml"):
+                    return {"content": base64.b64encode(manifest_txt.encode()).decode()}
+                if path.endswith("/contents/results/SHA256SUMS.txt"):
+                    return {"content": base64.b64encode(cs_txt.encode()).decode()}
+                if "/git/trees/" in path:
+                    return {
+                        "tree": [
+                            {"type": "blob", "path": "paper/main.pdf"},
+                            {"type": "blob", "path": "paper/main.tex"},
+                            {"type": "blob", "path": "requirements.txt"},
+                            {"type": "blob", "path": "src/run.py"},
+                            {"type": "blob", "path": "results/logs/metrics.json"},
+                            {"type": "blob", "path": "results/SHA256SUMS.txt"},
+                        ]
+                    }
+                raise AssertionError(path)
+
+            orig_cwd = os.getcwd()
+            try:
+                os.chdir(cwd)
+                env = {
+                    "ISSUE_BODY": f"### Repository URL\nhttps://github.com/alice/synth\n\n### Commit SHA or Release Tag\n{sha2}\n\n### Primary Subfield\nAI & Machine Learning\n",
+                    "ISSUE_NUMBER": "10",
+                    "REPORT_PATH": "val.md",
+                    "META_OUT": "val_meta.json",
+                }
+                with mock.patch.dict(os.environ, env), mock.patch.object(validate, "gh_get", side_effect=fake_validate_gh):
+                    self.assertEqual(validate.main(), 0)
+            finally:
+                os.chdir(orig_cwd)
+
+            db_after_val = json.loads(db_path.read_text(encoding="utf-8"))
+            p_val = db_after_val["papers"][0]
+            self.assertEqual(p_val["commit_sha"], sha2)
+            # Reset to Tier C awaiting AE on SHA2, while hydrating verified LLM acceptance!
+            self.assertEqual(p_val["tier"], "C")
+            self.assertEqual(p_val["ae_status"], "pending")
+            self.assertEqual(p_val["review_status"], "accepted")
+            self.assertEqual(p_val["review_commit_sha"], sha2)
+
+            # Finally, author runs Tier B AE on SHA2 and calls verify_ae -> unlocks Tier A!
+            ae_rep = {
+                "schema_version": 1,
+                "paper_id": "jca-2027-synth",
+                "repo": "alice/synth",
+                "commit_sha": sha2,
+                "status": "passed",
+                "executed_at": "2027-01-01T12:00:00Z",
+                "runner_environment": "github-hosted",
+                "workflow_run_id": "88888",
+                "gpu_info": "",
+                "env_type": "python_venv",
+                "hardware": "cpu",
+                "image_digest": "",
+                "duration_seconds": 12.0,
+                "exit_code": 0,
+                "first_party_checksums_verified": True,
+                "stripped_paths": [".git", "results/logs/"],
+                "comparisons": [{"name": "main", "format": "json", "passed": True, "details": []}],
+                "error": "",
+            }
+            ae_rep["report_sha256"] = run_ae.compute_report_hash(ae_rep)
+            ae_zip_buf = io.BytesIO()
+            with zipfile.ZipFile(ae_zip_buf, "w") as zf:
+                zf.writestr("ae_report.json", json.dumps(ae_rep))
+            ae_caller_yaml = (
+                "name: JCA AE\non: [workflow_dispatch]\njobs:\n  ae:\n"
+                "    uses: journal-of-computer-artifacts/journal-of-computer-artifacts.github.io/.github/workflows/ae-reusable.yml@main\n"
+            )
+
+            def fake_ae_gh(path: str, headers, params=None):
+                if path.endswith("/actions/runs/88888"):
+                    return {"status": "completed", "conclusion": "success", "path": ".github/workflows/jca-ae.yml", "head_sha": sha2}
+                if "/contents/.github/workflows/jca-ae.yml" in path:
+                    return {"content": base64.b64encode(ae_caller_yaml.encode()).decode()}
+                if path.endswith("/jobs"):
+                    return {"jobs": [{"name": "ae / Run JCA Automated AE", "conclusion": "success", "labels": ["ubuntu-latest"]}]}
+                if path.endswith("/artifacts"):
+                    return {"artifacts": [{"name": "jca-ae-report", "expired": False, "archive_download_url": "https://api.github.com/dl/ae"}]}
+                raise AssertionError(path)
+
+            with mock.patch.object(verify_ae, "gh_get_json", side_effect=fake_ae_gh), mock.patch.object(
+                verify_ae, "gh_download_artifact_zip", return_value=ae_zip_buf.getvalue()
+            ):
+                ok_ae, _, errs_ae, meta_ae = verify_ae.verify_ae_run(
+                    run_url="/verify-ae https://github.com/alice/synth/actions/runs/88888",
+                    db_path=db_path,
+                    ae_dir=ae_dir,
+                    badges_dir=badges_dir,
+                    issue_number=10,
+                    reviews_dir=reviews_dir,
+                )
+
+            self.assertTrue(ok_ae, msg=errs_ae)
+            self.assertEqual(meta_ae["new_tier"], "A")
+            self.assertTrue(meta_ae["tier_a_unlocked"])
+            final_db = json.loads(db_path.read_text(encoding="utf-8"))
+            self.assertEqual(final_db["papers"][0]["tier"], "A")
+            final_badge = json.loads((badges_dir / "jca-2027-synth.json").read_text(encoding="utf-8"))
+            self.assertEqual(final_badge["message"], "Tier A | LLM Reviewed + AE | ★ 12")
+
+
+class TestTierAWorkflowSecurityAndConfig(unittest.TestCase):
+    def test_review_reusable_is_pinned_to_ubuntu_latest_and_all_yaml_valid(self) -> None:
+        reusable = yaml.safe_load(
+            (REPO_ROOT / ".github" / "workflows" / "review-reusable.yml").read_text(encoding="utf-8")
+        )
+        self.assertEqual(reusable["jobs"]["review"]["runs-on"], "ubuntu-latest")
+
+        for wf in (REPO_ROOT / ".github" / "workflows").glob("*.yml"):
+            parsed = yaml.safe_load(wf.read_text(encoding="utf-8"))
+            self.assertIsInstance(parsed, dict, msg=f"Invalid YAML: {wf}")
+
+        cfg = llm_review.load_model_config()
+        self.assertGreaterEqual(len(cfg["vendors"]), 5)
+        self.assertGreaterEqual(cfg["policy"]["min_distinct_vendors"], 2)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

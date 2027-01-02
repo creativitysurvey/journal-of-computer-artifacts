@@ -1,0 +1,252 @@
+name: Run Tier A LLM Review
+
+on:
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      paper_id:
+        description: "JCA Artifact ID (e.g. jca-2027-jam-icp)"
+        required: true
+        type: string
+      commit_sha:
+        description: "Optional 40-char commit SHA (defaults to indexed locked commit)"
+        required: false
+        default: ""
+        type: string
+      models:
+        description: "Optional comma-separated Top-5 models (defaults to >=2 distinct available Top-5 vendors)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  journal_review:
+    if: |
+      github.event_name == 'workflow_dispatch' ||
+      (
+        github.event_name == 'issue_comment' &&
+        contains(github.event.comment.body, '/review') &&
+        !contains(github.event.comment.body, '/verify-review')
+      )
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout JCA Repository
+        uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - run: pip install --quiet -r scripts/requirements.txt
+
+      - name: Resolve Target Submission & Check Authorization
+        id: resolve
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          AUTHOR_ASSOC: ${{ github.event.comment.author_association }}
+          ISSUE_LABELS: ${{ join(github.event.issue.labels.*.name, ',') }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          INPUT_PAPER_ID: ${{ github.event.inputs.paper_id }}
+          INPUT_COMMIT_SHA: ${{ github.event.inputs.commit_sha }}
+          INPUT_MODELS: ${{ github.event.inputs.models }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python - <<'PY'
+          import json, os, re, sys
+          from pathlib import Path
+
+          event = os.environ["EVENT_NAME"]
+          assoc = os.environ.get("AUTHOR_ASSOC", "")
+          labels = {x.strip() for x in os.environ.get("ISSUE_LABELS", "").split(",") if x.strip()}
+          issue_num = int(os.environ.get("ISSUE_NUMBER", "0") or "0")
+          comment = os.environ.get("COMMENT_BODY", "")
+
+          if event == "issue_comment":
+              if assoc not in {"OWNER", "MEMBER", "COLLABORATOR"} and "review-approved" not in labels:
+                  Path("review_verification_report.md").write_text(
+                      "### ⏳ JCA Journal-Hosted Tier A Review Authorization Required\n\n"
+                      "Journal-hosted `/review` uses JCA's repository API credits and requires either a maintainer "
+                      "comment or the `review-approved` label on this issue.\n\n"
+                      "**Want to run immediately with your own Top-5 API keys (BYOK)?**\n"
+                      "Add `.github/workflows/jca-review.yml` calling JCA's official `review-reusable.yml` on "
+                      "`ubuntu-latest`, run it, and comment `/verify-review <run_url>` here!\n",
+                      encoding="utf-8",
+                  )
+                  with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+                      fh.write("authorized=false\n")
+                  sys.exit(0)
+
+          db = json.loads(Path("data/papers.json").read_text(encoding="utf-8"))
+          papers = db.get("papers") or []
+          pid = os.environ.get("INPUT_PAPER_ID", "").strip()
+          paper = next((p for p in papers if p.get("id") == pid), None) if pid else None
+          if paper is None and issue_num:
+              paper = next((p for p in papers if int(p.get("submission_issue") or 0) == issue_num), None)
+          if paper is None:
+              Path("review_verification_report.md").write_text(
+                  "### ❌ JCA Tier A LLM Review Error\n\nCould not match an indexed paper in `data/papers.json` for this issue.\n",
+                  encoding="utf-8",
+              )
+              with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+                  fh.write("authorized=false\n")
+              sys.exit(0)
+
+          target_sha = os.environ.get("INPUT_COMMIT_SHA", "").strip()
+          models = os.environ.get("INPUT_MODELS", "").strip()
+          if event == "issue_comment":
+              m_sha = re.search(r"/review\s+([0-9a-fA-F]{40})\b", comment)
+              if m_sha:
+                  target_sha = m_sha.group(1)
+              m_mod = re.search(r"--models[=\s]+([^\s]+)", comment)
+              if m_mod:
+                  models = m_mod.group(1)
+
+          if not target_sha:
+              target_sha = paper["commit_sha"]
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+              fh.write("authorized=true\n")
+              fh.write(f"paper_id={paper['id']}\n")
+              fh.write(f"repo={paper['repo']}\n")
+              fh.write(f"commit_sha={target_sha}\n")
+              fh.write(f"models={models}\n")
+          PY
+
+      - name: Checkout Target Submission Repository
+        if: steps.resolve.outputs.authorized == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.resolve.outputs.repo }}
+          ref: ${{ steps.resolve.outputs.commit_sha }}
+          fetch-depth: 0
+          path: _submission
+
+      - name: Execute Top-5 Multi-Vendor LLM Committee Review
+        if: steps.resolve.outputs.authorized == 'true'
+        id: run_llm
+        continue-on-error: true
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          mkdir -p _review_out
+          PID="${{ steps.resolve.outputs.paper_id }}"
+          EXTRA_ARGS=()
+          if [ -f "data/ae/${PID}.json" ]; then
+            EXTRA_ARGS+=(--ae-report "data/ae/${PID}.json")
+          fi
+          if [ -f "data/reviews/${PID}.json" ]; then
+            EXTRA_ARGS+=(--prev-review "data/reviews/${PID}.json")
+          fi
+          python scripts/llm_review.py \
+            --repo-dir _submission \
+            --commit-sha "${{ steps.resolve.outputs.commit_sha }}" \
+            --paper-id "${PID}" \
+            --repo-slug "${{ steps.resolve.outputs.repo }}" \
+            --models "${{ steps.resolve.outputs.models }}" \
+            --config config/top5_models.json \
+            --execution-mode journal-hosted \
+            --report-out _review_out/review_report.json \
+            --summary-out _review_out/review_summary.md \
+            "${EXTRA_ARGS[@]}"
+
+      - name: Fallback Error Message if LLM Review Failed
+        if: steps.resolve.outputs.authorized == 'true' && steps.run_llm.outcome != 'success'
+        run: |
+          if [ -f _review_out/review_summary.md ]; then
+            cp _review_out/review_summary.md review_verification_report.md
+          else
+            echo "### ❌ JCA Tier A LLM Review Failed" > review_verification_report.md
+          fi
+          cat <<'EOF' >> review_verification_report.md
+
+          > **Tip:** Journal-hosted Tier A review requires at least 2 distinct Top-5 vendor API keys configured in JCA repository Secrets (e.g. `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `XAI_API_KEY`, `DEEPSEEK_API_KEY`, or `OPENROUTER_API_KEY`). Alternatively, authors can run the official BYOK workflow (`review-reusable.yml`) on their own repository and comment `/verify-review <run_url>`.
+          EOF
+
+      - name: Validate & Record Review + Apply Dual-Lock Tier A Promotion
+        if: steps.resolve.outputs.authorized == 'true' && steps.run_llm.outcome == 'success'
+        id: record_review
+        continue-on-error: true
+        env:
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          PAPER_ID: ${{ steps.resolve.outputs.paper_id }}
+          REPORT_PATH: review_verification_report.md
+          META_OUT: review_verify_meta.json
+        run: |
+          rm -rf _submission
+          python scripts/verify_review.py \
+            --local-report _review_out/review_report.json \
+            --paper-id "${PAPER_ID}" \
+            --issue-number "${ISSUE_NUMBER:-0}" \
+            --report-out "${REPORT_PATH}" \
+            --meta-out "${META_OUT}"
+
+      - name: Open & Auto-Merge Review Record / Tier A PR
+        if: steps.resolve.outputs.authorized == 'true' && steps.record_review.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PAPER_ID=$(python -c "import json; print(json.load(open('review_verify_meta.json'))['id'])")
+          ROUND=$(python -c "import json; print(json.load(open('review_verify_meta.json'))['round'])")
+          DECISION=$(python -c "import json; print(json.load(open('review_verify_meta.json'))['committee_decision'])")
+          NEW_TIER=$(python -c "import json; print(json.load(open('review_verify_meta.json'))['new_tier'])")
+          BRANCH="review/journal-${PAPER_ID}-r${ROUND}-${{ github.run_id }}"
+
+          git config user.name "jca-bot"
+          git config user.email "jca-bot@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add data/papers.json data/reviews/ site/badges/
+          git commit -m "review: record ${PAPER_ID} round ${ROUND} (${DECISION}) -> Tier ${NEW_TIER}"
+          git push -f origin "$BRANCH"
+
+          PR_URL=$(gh pr create \
+            --base main \
+            --head "$BRANCH" \
+            --title "Tier A Review (R${ROUND}): ${PAPER_ID} — ${DECISION^^} (Tier ${NEW_TIER})" \
+            --body "Journal-hosted Top-5 LLM Committee Review (Round ${ROUND}, decision: ${DECISION}) for ${PAPER_ID}." \
+            2>/dev/null || gh pr view "$BRANCH" --json url -q .url)
+
+          sleep 3
+          gh pr merge "$PR_URL" --squash --delete-branch \
+            || gh pr merge "$PR_URL" --auto --squash --delete-branch
+
+          echo "" >> review_verification_report.md
+          echo "Pull Request (auto-merged): ${PR_URL}" >> review_verification_report.md
+          echo "The JCA portal and review history will update automatically in ~30 seconds." >> review_verification_report.md
+
+      - name: Publish Step Summary
+        if: always() && hashFiles('review_verification_report.md') != ''
+        run: cat review_verification_report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Journal Review Artifact
+        if: always() && hashFiles('_review_out/review_report.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: jca-llm-review-report
+          path: |
+            _review_out/review_report.json
+            _review_out/review_summary.md
+          retention-days: 90
+
+      - name: Post Review & Revision Checklist to Issue
+        if: always() && github.event_name == 'issue_comment' && hashFiles('review_verification_report.md') != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh issue comment "${{ github.event.issue.number }}" --body-file review_verification_report.md

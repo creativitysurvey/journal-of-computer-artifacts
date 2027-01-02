@@ -283,9 +283,73 @@ jobs:
       </ol>
     </section>
 
-    <!-- 4. Grading & Ranking Policy -->
+    <!-- 4. Top-5 LLM Committee Peer Review & Iterative Revision (Tier A) -->
     <section class="card">
-      <h2>4. Transparent Grading &amp; Ranking Policy</h2>
+      <h2>4. Top-5 LLM Committee Peer Review &amp; Iterative Revision (Tier A)</h2>
+      <p>To upgrade a paper to <strong>Tier A</strong>, JCA requires <strong>both</strong> deterministic Automated AE (Tier B) <strong>and</strong> unanimous acceptance from a multi-vendor <strong>Top-5 frontier LLM peer review committee</strong> on the <strong>exact same final locked Commit SHA</strong>.</p>
+      <ul>
+        <li><strong>Top-5 Multi-Vendor Committee (<code>config/top5_models.json</code>):</strong> Every review round must run at least <strong>2 distinct Top-5 frontier labs</strong> (e.g., OpenAI <code>gpt-6.3-astra</code>, Anthropic <code>claude-fable-5-2</code> / <code>claude-opus-5-6</code>, Google DeepMind <code>gemini-4-carbon</code>, xAI <code>grok-4.7</code> / <code>grok-5</code>, DeepSeek <code>deepseek-v4-pro</code> — via official vendor APIs or OpenRouter). Unanimous <code>ACCEPT</code> with overall score ≥ 7.0, consistency ≥ 7.0, experimental completeness ≥ 7.0, all dimensions ≥ 6.0, and 0 blocking items is required.</li>
+        <li><strong>Full-Artifact Audit:</strong> Reviewers inspect the compiled paper PDF (plus LaTeX source if provided), experiment source code, raw experiment logs &amp; <code>SHA256SUMS.txt</code> integrity, and any matching Tier B AE report — checking that paper claims and tables strictly match code and raw data.</li>
+        <li><strong>Iterative Review–Revise Loop:</strong> If the committee returns <code>REVISE</code>, JCA posts a categorized revision checklist (<em>Paper Draft</em>, <em>Experiment Code</em>, <em>Experiment Data &amp; Additional Experiments</em>, <em>Reproducibility</em>) on your Issue. Update your paper, code, and experiment logs (regenerating <code>SHA256SUMS.txt</code>), push a new commit, and re-run review. Round 2+ automatically computes a Git Diff from the prior round and audits whether every checklist item was resolved.</li>
+        <li><strong>Dual-Lock Promotion:</strong> You may iterate LLM review across draft commits without re-running expensive GPU AE on every intermediate round. Once your final revised commit is <strong>Accepted</strong> by the Top-5 committee, update your locked submission commit and pass Tier B AE on that exact commit — JCA automatically unlocks <strong>Tier A</strong>.</li>
+      </ul>
+
+      <h3>Path A: Author BYOK Official Reusable Workflow (Immediate, Zero Journal Quota)</h3>
+      <ol>
+        <li>Store at least two distinct Top-5 vendor API keys (e.g. <code>OPENAI_API_KEY</code> and <code>ANTHROPIC_API_KEY</code>, or a single <code>OPENROUTER_API_KEY</code>) as Actions Secrets in your paper repository.</li>
+        <li>Add <code>.github/workflows/jca-review.yml</code> calling JCA's official <code>review-reusable.yml</code> (pinned to GitHub-hosted <code>ubuntu-latest</code> with hardcoded official API endpoints; self-hosted runners are rejected):
+          <div class="code-wrap">
+            <button class="copy-btn" data-copy="tpl-review-wf">Copy YAML</button>
+            <pre><code id="tpl-review-wf">name: JCA Tier A LLM Review
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit_sha:
+        required: true
+        type: string
+      paper_id:
+        required: false
+        default: ""
+        type: string
+
+jobs:
+  jca_review:
+    uses: journal-of-computer-artifacts/journal-of-computer-artifacts.github.io/.github/workflows/review-reusable.yml@main
+    with:
+      commit_sha: ${{ inputs.commit_sha }}
+      paper_id: ${{ inputs.paper_id }}
+    secrets:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+      DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}</code></pre>
+          </div>
+        </li>
+        <li>After the workflow finishes, comment on your JCA submission Issue:
+          <div class="code-wrap">
+            <button class="copy-btn" data-copy="cmd-verify-review">Copy</button>
+            <pre><code id="cmd-verify-review">/verify-review https://github.com/owner/repo/actions/runs/&lt;run_id&gt;</code></pre>
+          </div>
+          JCA audits GitHub-hosted workflow provenance, validates the Top-5 committee policy &amp; report hash, archives the round in <code>data/reviews/&lt;paper_id&gt;.json</code>, posts the full scorecard &amp; revision checklist, and promotes to <strong>Tier A</strong> once both AE and LLM Review pass on the locked Commit SHA.
+        </li>
+      </ol>
+
+      <h3>Path B: Journal-Hosted Review (Maintainer / <code>review-approved</code> Issues)</h3>
+      <p>On submission Issues labeled <code>review-approved</code> (or triggered by maintainers), simply comment to run the Top-5 committee directly inside JCA's repository:</p>
+      <div class="code-wrap">
+        <button class="copy-btn" data-copy="cmd-journal-review">Copy</button>
+        <pre><code id="cmd-journal-review"># Review current locked commit, or pass a new 40-char revised commit SHA
+/review
+/review &lt;new_40_char_commit_sha&gt;</code></pre>
+      </div>
+    </section>
+
+    <!-- 5. Grading & Ranking Policy -->
+    <section class="card">
+      <h2>5. Transparent Grading &amp; Ranking Policy</h2>
       <p>JCA decouples <strong>verification &amp; review tiers</strong> from <strong>community star rankings</strong>. Star counts, forks, and 30-day growth deltas are synced daily for Trending / All-Time sorting, while Tiers strictly reflect completed review stages:</p>
       <table>
         <thead>
@@ -303,8 +367,8 @@ jobs:
           </tr>
           <tr>
             <td><span class="badge-tier tier-A">Tier A</span></td>
-            <td>Tier B + Structured LLM Peer Review Passed</td>
-            <td>Reproducible artifact vetted for rigor &amp; contribution</td>
+            <td>Tier B + Top-5 Multi-Vendor LLM Committee Accepted (Same Commit)</td>
+            <td>Reproducible artifact vetted across paper, code &amp; experiment data</td>
           </tr>
           <tr>
             <td><span class="badge-tier tier-B">Tier B</span></td>
@@ -318,7 +382,7 @@ jobs:
           </tr>
         </tbody>
       </table>
-      <p><strong>Reproducibility Accountability:</strong> Any reader can inspect a paper's <em>AE Report</em> or click <em>Report Issue</em> to open a public reproducibility ticket if submitted code or logs fail to match the paper claims.</p>
+      <p><strong>Reproducibility Accountability:</strong> Any reader can inspect a paper's <em>AE Report</em> and <em>Review Report</em> (full multi-round revision history) or click <em>Report Issue</em> to open a public reproducibility ticket if submitted code or logs fail to match the paper claims.</p>
     </section>
 
     <div class="cta-box">
