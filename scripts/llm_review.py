@@ -1409,7 +1409,7 @@ def _extract_responses_output_text(data: dict[str, Any]) -> str:
 
 
 def _parse_kie_sse(body: str, api_type: str, model_sent: str) -> tuple[str, dict[str, Any], str]:
-    """Parse SSE (`text/event-stream`) fallback payloads if a Kie.ai endpoint streams anyway."""
+    """Parse the event stream (`text/event-stream`) of a Kie.ai endpoint."""
     deltas: list[str] = []
     final_text = ""
     tokens: dict[str, Any] = {}
@@ -1510,13 +1510,14 @@ def call_llm_reviewer(
         model_sent = str(kie_spec.get("model", spec["model_id"]))
         usage["endpoint"] = endpoint
         usage["model_sent"] = model_sent
+        # A review takes minutes; without a stream the gateway gives up on a silent connection (HTTP 524).
         headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
         if kie_api_type == "openai_responses":
             payload: dict[str, Any] = {
                 "model": model_sent,
                 "instructions": system_prompt,
                 "input": user_prompt,
-                "stream": False,
+                "stream": True,
             }
             if spec.get("reasoning_effort"):
                 payload["reasoning"] = {"effort": spec["reasoning_effort"]}
@@ -1525,13 +1526,14 @@ def call_llm_reviewer(
             payload = {
                 "model": model_sent,
                 "max_tokens": 32_000,
+                "stream": True,
                 "system": system_prompt,
                 "messages": [{"role": "user", "content": user_prompt}],
             }
         else:
             payload = {
                 "model": model_sent,
-                "stream": False,
+                "stream": True,
                 "messages": [
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_prompt},
@@ -1540,6 +1542,7 @@ def call_llm_reviewer(
         resp = requests.post(endpoint, headers=headers, json=payload, timeout=timeout_sec)
         if resp.status_code != 200:
             raise RuntimeError(f"Kie.ai ({model_sent}) HTTP {resp.status_code}: {resp.text[:400]}")
+        resp.encoding = "utf-8"  # Event streams often name no charset, and requests then assumes Latin-1.
         resp_headers = getattr(resp, "headers", None) or {}
         content_type = str(resp_headers.get("content-type") or resp_headers.get("Content-Type") or "").lower()
         body_text = str(getattr(resp, "text", "") or "")

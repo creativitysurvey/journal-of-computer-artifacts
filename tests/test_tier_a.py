@@ -322,6 +322,44 @@ class TestReviewersChooseTheEvidence(unittest.TestCase):
         self.assertLess(llm_review.evidence_scale([large, small]), 1.0)
 
 
+class TestKieStream(unittest.TestCase):
+    def test_stream_is_requested_and_read_as_utf8(self) -> None:
+        import http.server
+        import threading
+
+        cfg, bodies = llm_review.load_model_config(), []
+        answer = json.dumps({**_sample_llm_json("accept"), "summary": "误差 ≤ 0.5"}, ensure_ascii=False)
+        events = {
+            "anthropic": [{"type": "content_block_delta", "delta": {"type": "text_delta", "text": answer}}],
+            "grok": [{"type": "response.output_text.delta", "delta": answer}],
+        }
+
+        class Gateway(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args) -> None:
+                pass
+
+            def do_POST(self) -> None:
+                bodies.append(json.loads(self.rfile.read(int(self.headers["content-length"]))))
+                self.send_response(200)
+                self.send_header("content-type", "text/event-stream")
+                self.end_headers()
+                for event in events[self.path.split("/")[1]]:
+                    self.wfile.write(f"data: {json.dumps(event, ensure_ascii=False)}\n\n".encode("utf-8"))
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Gateway)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        local = f"http://127.0.0.1:{server.server_port}"
+        env = {"KIE_API_KEY": "k"}
+        with mock.patch.object(llm_review, "_assert_official_endpoint", lambda url: url.replace("https://api.kie.ai", local)), \
+                mock.patch.dict(os.environ, {"NO_PROXY": "127.0.0.1"}):
+            for spec in llm_review.select_committee(None, env, cfg):
+                parsed, _ = llm_review.call_llm_reviewer(spec, "sys", "usr", env, cfg)
+                self.assertEqual(parsed["summary"], "误差 ≤ 0.5")
+        self.assertEqual([body["stream"] for body in bodies], [True, True])
+
+
 class TestWorkflowConditions(unittest.TestCase):
     def test_conditions_do_not_use_secrets(self) -> None:
         """GitHub rejects a whole workflow file when an `if` refers to the secrets context."""
@@ -581,7 +619,7 @@ class TestKieGateway(unittest.TestCase):
         self.assertEqual(seen["url"], "https://api.kie.ai/codex/v1/responses")
         self.assertEqual(seen["headers"]["Authorization"], "Bearer kie-test-secret")
         self.assertEqual(seen["body"]["model"], "gpt-6-3-astra")
-        self.assertIs(seen["body"]["stream"], False)
+        self.assertIs(seen["body"]["stream"], True)
         self.assertEqual(seen["body"]["reasoning"], {"effort": "high"})
         self.assertEqual(usage["route"], "kie")
 
