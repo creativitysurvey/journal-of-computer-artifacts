@@ -322,6 +322,65 @@ class TestReviewersChooseTheEvidence(unittest.TestCase):
         self.assertLess(llm_review.evidence_scale([large, small]), 1.0)
 
 
+class TestAuthorCliReviewer(unittest.TestCase):
+    TOKEN = "test-cli-login"
+
+    def setUp(self) -> None:
+        self.cfg = llm_review.load_model_config()
+        self.env = {"CLAUDE_CODE_OAUTH_TOKEN": self.TOKEN, "OPENROUTER_API_KEY": "other-secret", "PATH": "/usr/bin"}
+        self.committee = llm_review.select_committee(["claude-opus-5-6", "x-ai/grok-4.7"], self.env, self.cfg)
+
+    def _call(self, repo: Path, answer: dict, seen: dict | None = None):
+        def fake_run(cmd, **kwargs):
+            if seen is not None:
+                seen.update(cmd=cmd, env=kwargs["env"], files={
+                    p.relative_to(kwargs["cwd"]).as_posix() for p in Path(kwargs["cwd"]).rglob("*") if p.is_file()})
+            return mock.Mock(returncode=0, stdout=json.dumps(answer), stderr="")
+
+        with mock.patch.object(llm_review.subprocess, "run", side_effect=fake_run):
+            return llm_review.call_cli_reviewer(self.committee[0], "sys", "usr", self.env, repo)
+
+    def test_login_replaces_the_key_but_not_the_second_vendor(self) -> None:
+        self.assertEqual([m["route"] for m in self.committee], ["cli", "openrouter"])
+        with self.assertRaises(llm_review.ReviewConfigError):
+            llm_review.select_committee(None, {"CLAUDE_CODE_OAUTH_TOKEN": self.TOKEN}, self.cfg)
+
+    def test_cli_sees_regular_files_and_no_other_secret(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            (repo / "method.py").write_text("x = 1\n", encoding="utf-8")
+            (repo / "link.txt").symlink_to("/etc/passwd")
+            seen: dict = {}
+            good = {"result": json.dumps(_sample_llm_json("accept")), "modelUsage": {"claude-opus-5-6": {}}}
+            parsed, usage = self._call(repo, good, seen)
+            self.assertEqual((parsed["decision"], usage["response_model"]), ("accept", "claude-opus-5-6"))
+            self.assertEqual(seen["files"], {"method.py"})
+            self.assertNotIn("OPENROUTER_API_KEY", seen["env"])
+            self.assertEqual(seen["cmd"][seen["cmd"].index("--tools") + 1], "Read,Grep,Glob")
+
+            with self.assertRaises(RuntimeError):
+                self._call(repo, {**good, "modelUsage": {"some-other-model": {}}})
+            with self.assertRaises(RuntimeError):
+                self._call(repo, {**good, "result": self.TOKEN})
+            with self.assertRaises(RuntimeError):
+                self._call(repo, {"is_error": True, "result": "usage limit reached"})
+
+    def test_full_review_with_cli_and_api(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td) / "paper"
+            sha = _create_git_submission(repo, metric_val=0.9, extra_note="cli")
+            answer = (_sample_llm_json("accept"), {"response_model": "m"})
+            with mock.patch.object(llm_review, "call_cli_reviewer", return_value=answer) as cli, mock.patch.object(
+                llm_review, "call_llm_reviewer", return_value=answer
+            ) as api:
+                report = llm_review.run_llm_review(
+                    repo_dir=repo, commit_sha=sha, requested_models=["claude-opus-5-6", "x-ai/grok-4.7"],
+                    execution_mode="byok-reusable", env=self.env)
+            self.assertEqual((cli.call_count, api.call_count), (1, 1))
+            self.assertEqual([r["route"] for r in report["reviews"]], ["cli", "openrouter"])
+            self.assertEqual(verify_review.validate_report_against_top5_policy(report, self.cfg), [])
+
+
 class TestTierAVerificationAndDualLockPromotion(unittest.TestCase):
     def _make_review_report(
         self,

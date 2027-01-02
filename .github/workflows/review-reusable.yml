@@ -30,6 +30,9 @@ on:
         required: false
       OPENROUTER_API_KEY:
         required: false
+      CLAUDE_CODE_OAUTH_TOKEN:
+        description: "Claude subscription token from `claude setup-token`, used instead of ANTHROPIC_API_KEY"
+        required: false
 
 jobs:
   review:
@@ -68,6 +71,20 @@ jobs:
       - name: Install JCA Engine Dependencies
         run: pip install --quiet -r jca-engine/scripts/requirements.txt
 
+      - name: Setup Node for the Author's LLM CLI
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install the Author's LLM CLI at JCA's Pinned Version
+        env:
+          HAS_CLAUDE_LOGIN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+        run: |
+          if [ "${HAS_CLAUDE_LOGIN}" = "true" ]; then
+            npm install --global "$(jq -r '.vendors.anthropic.cli | .npm_package + "@" + .version' jca-engine/config/top5_models.json)"
+            claude --version
+          fi
+
       - name: Execute Top-5 Multi-Vendor LLM Committee Review
         id: run_review
         env:
@@ -84,6 +101,7 @@ jobs:
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
           mkdir -p review-output
           EXTRA_ARGS=()
