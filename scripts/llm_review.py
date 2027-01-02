@@ -87,10 +87,11 @@ MAX_SINGLE_FILE_CHARS = 20_000
 MAX_REQUESTED_FILE_CHARS = 100_000
 MAX_REQUESTED_FILES = 30
 MAX_INDEX_ENTRIES = 1_500
-CHARS_PER_TOKEN = 3
+CHARS_PER_TOKEN = 2.5  # Code and numbers take more tokens than prose.
 CONTEXT_SHARE = 0.7  # The rest is for the instructions, the reviewer's reasoning and its answer.
 REVIEW_TIMEOUT_SEC = 1_200
 CLI_REVIEW_TIMEOUT_SEC = 3_600
+CLAUDE_MAX_TOKENS = 128_000  # Thinking counts too; a limit reached while thinking leaves no answer.
 
 
 class ReviewConfigError(ValueError):
@@ -1408,12 +1409,23 @@ def _extract_responses_output_text(data: dict[str, Any]) -> str:
     return "\n".join(chunks)
 
 
+def _stop_reason(data: dict[str, Any]) -> str:
+    """Why the model stopped, in the words of whichever format the answer or event has."""
+    delta = data.get("delta") if isinstance(data.get("delta"), dict) else {}
+    response = data.get("response") if isinstance(data.get("response"), dict) else data
+    details = response.get("incomplete_details") if isinstance(response.get("incomplete_details"), dict) else {}
+    choice = (data.get("choices") or [{}])[0]
+    return str(delta.get("stop_reason") or data.get("stop_reason") or details.get("reason")
+               or (choice.get("finish_reason") if isinstance(choice, dict) else "") or "")
+
+
 def _parse_kie_sse(body: str, api_type: str, model_sent: str) -> tuple[str, dict[str, Any], str]:
     """Parse the event stream (`text/event-stream`) of a Kie.ai endpoint."""
     deltas: list[str] = []
     final_text = ""
     tokens: dict[str, Any] = {}
     response_model = model_sent
+    stop_reason = ""
     for raw_line in body.splitlines():
         line = raw_line.strip()
         if not line.startswith("data:"):
@@ -1428,6 +1440,7 @@ def _parse_kie_sse(body: str, api_type: str, model_sent: str) -> tuple[str, dict
         if not isinstance(ev, dict):
             continue
         _check_kie_error(ev, model_sent)
+        stop_reason = _stop_reason(ev) or stop_reason
         resp_obj = ev.get("response") if isinstance(ev.get("response"), dict) else {}
         msg_obj = ev.get("message") if isinstance(ev.get("message"), dict) else {}
         for candidate in (ev.get("model"), resp_obj.get("model"), msg_obj.get("model")):
@@ -1435,7 +1448,7 @@ def _parse_kie_sse(body: str, api_type: str, model_sent: str) -> tuple[str, dict
                 response_model = str(candidate)
         for u in (ev.get("usage"), resp_obj.get("usage"), msg_obj.get("usage")):
             if isinstance(u, dict) and u:
-                tokens = u
+                tokens = {**tokens, **u}
         if api_type == "openai_responses":
             ev_type = ev.get("type")
             if ev_type == "response.output_text.delta" and ev.get("delta"):
@@ -1453,7 +1466,7 @@ def _parse_kie_sse(body: str, api_type: str, model_sent: str) -> tuple[str, dict
                 delta = choices[0].get("delta") if isinstance(choices[0].get("delta"), dict) else {}
                 if delta.get("content"):
                     deltas.append(str(delta["content"]))
-    return final_text or "".join(deltas), tokens, response_model
+    return final_text or "".join(deltas), {**tokens, **({"stop_reason": stop_reason} if stop_reason else {})}, response_model
 
 
 def call_llm_reviewer(
@@ -1525,7 +1538,7 @@ def call_llm_reviewer(
             # Kie.ai Claude models keep adaptive thinking enabled and reject sampling params.
             payload = {
                 "model": model_sent,
-                "max_tokens": 32_000,
+                "max_tokens": CLAUDE_MAX_TOKENS,
                 "stream": True,
                 "system": system_prompt,
                 "messages": [{"role": "user", "content": user_prompt}],
@@ -1549,11 +1562,13 @@ def call_llm_reviewer(
         is_sse = "text/event-stream" in content_type or body_text.lstrip().startswith(("event:", "data:"))
         if is_sse:
             raw_text, tokens, resp_model = _parse_kie_sse(body_text, kie_api_type, model_sent)
+            usage["stop_reason"] = tokens.pop("stop_reason", "")
             usage["tokens"] = tokens
             usage["response_model"] = resp_model
         else:
             data = resp.json()
             _check_kie_error(data, model_sent)
+            usage["stop_reason"] = _stop_reason(data)
             if kie_api_type == "openai_responses":
                 raw_text = _extract_responses_output_text(data)
             elif kie_api_type == "anthropic_messages":
@@ -1629,7 +1644,7 @@ def call_llm_reviewer(
             json={
                 "model": model_sent,
                 # Current Claude models reject sampling parameters and count their thinking in max_tokens.
-                "max_tokens": 32_000,
+                "max_tokens": CLAUDE_MAX_TOKENS,
                 "system": system_prompt,
                 "messages": [{"role": "user", "content": user_prompt}],
             },
@@ -1706,7 +1721,13 @@ def call_llm_reviewer(
         usage["response_model"] = data.get("model", model_sent)
 
     usage["latency_seconds"] = round(time.monotonic() - t0, 2)
-    parsed = extract_json_object(raw_text)
+    try:
+        parsed = extract_json_object(raw_text)
+    except (RuntimeError, ValueError) as exc:
+        raise RuntimeError(
+            f"{spec['model_id']} via {route} gave no usable answer after {usage['latency_seconds']}s: {exc} "
+            f"(stop reason: {usage.get('stop_reason') or 'not stated'}; tokens: {json.dumps(usage.get('tokens'))[:300]}; "
+            f"answer begins: {str(raw_text)[:200]!r})") from exc
     return parsed, usage
 
 
