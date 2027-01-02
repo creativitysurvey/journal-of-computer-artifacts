@@ -25,13 +25,14 @@ on:
       GEMINI_API_KEY:
         required: false
       XAI_API_KEY:
+        description: "Deprecated (ignored): xAI/Grok is no longer in JCA's reviewer allowlist"
         required: false
       DEEPSEEK_API_KEY:
         required: false
       OPENROUTER_API_KEY:
         required: false
       KIE_API_KEY:
-        description: "Kie.ai unified API key (api.kie.ai) covering OpenAI, Anthropic, Google, and xAI Top-5 models"
+        description: "Kie.ai unified API key (api.kie.ai) covering OpenAI, Anthropic, and Google Top-5 models"
         required: false
       CODEX_AUTH_JSON:
         description: "OpenAI Codex CLI ~/.codex/auth.json from `codex login`, used instead of OPENAI_API_KEY"
@@ -43,7 +44,7 @@ on:
         description: "Google Gemini CLI ~/.gemini/oauth_creds.json, used instead of GEMINI_API_KEY"
         required: false
       GROK_AUTH_JSON:
-        description: "xAI Grok CLI ~/.grok/auth.json from `grok login`, used instead of XAI_API_KEY"
+        description: "Deprecated (ignored): xAI/Grok is no longer in JCA's reviewer allowlist"
         required: false
       DEEPSEEK_CLI_API_KEY:
         description: "DeepSeek API key to run DeepSeek Harness (`dsh`) headless read-only CLI agent"
@@ -96,7 +97,6 @@ jobs:
           HAS_CODEX_CLI: ${{ secrets.CODEX_AUTH_JSON != '' }}
           HAS_CLAUDE_CLI: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
           HAS_GEMINI_CLI: ${{ secrets.GEMINI_OAUTH_CREDS_JSON != '' }}
-          HAS_GROK_CLI: ${{ secrets.GROK_AUTH_JSON != '' }}
           HAS_DSH_CLI: ${{ secrets.DEEPSEEK_CLI_API_KEY != '' }}
         run: |
           CFG="jca-engine/config/top5_models.json"
@@ -111,14 +111,6 @@ jobs:
           if [ "${HAS_GEMINI_CLI}" = "true" ]; then
             npm install --global "$(jq -r '.vendors.google.cli | .npm_package + "@" + .version' "$CFG")"
             gemini --version
-          fi
-          if [ "${HAS_GROK_CLI}" = "true" ]; then
-            INSTALL_URL="$(jq -r '.vendors.xai.cli.install_script' "$CFG")"
-            curl -fsSL "$INSTALL_URL" | bash
-            echo "$HOME/.grok/bin" >> "$GITHUB_PATH"
-            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-            export PATH="$HOME/.grok/bin:$HOME/.local/bin:$PATH"
-            grok --version
           fi
           if [ "${HAS_DSH_CLI}" = "true" ]; then
             npm install --global "$(jq -r '.vendors.deepseek.cli | .npm_package + "@" + .version' "$CFG")"
@@ -138,14 +130,12 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           KIE_API_KEY: ${{ secrets.KIE_API_KEY }}
           CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           GEMINI_OAUTH_CREDS_JSON: ${{ secrets.GEMINI_OAUTH_CREDS_JSON }}
-          GROK_AUTH_JSON: ${{ secrets.GROK_AUTH_JSON }}
           DEEPSEEK_CLI_API_KEY: ${{ secrets.DEEPSEEK_CLI_API_KEY }}
         run: |
           mkdir -p review-output

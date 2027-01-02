@@ -123,42 +123,9 @@
         }
       }
     },
-    "xai": {
-      "display_name": "xAI",
-      "top5_rank": 4,
-      "api_type": "openai_chat",
-      "endpoint": "https://api.x.ai/v1/chat/completions",
-      "env_key": "XAI_API_KEY",
-      "cli": {
-        "driver": "grok",
-        "command": "grok",
-        "install_script": "https://x.ai/cli/install.sh",
-        "version": "latest",
-        "env_key": "GROK_AUTH_JSON"
-      },
-      "default_model": "grok-4.7",
-      "models": {
-        "grok-5": {
-          "display_name": "Grok 5",
-          "openrouter_id": "x-ai/grok-5",
-          "context_tokens": 500000
-        },
-        "grok-4.7": {
-          "display_name": "Grok 4.7",
-          "openrouter_id": "x-ai/grok-4.7",
-          "kie": {
-            "model": "grok-4-7",
-            "api_type": "openai_responses",
-            "endpoint": "https://api.kie.ai/grok/v1/responses"
-          },
-          "reasoning_effort": "high",
-          "context_tokens": 500000
-        }
-      }
-    },
     "deepseek": {
       "display_name": "DeepSeek",
-      "top5_rank": 5,
+      "top5_rank": 4,
       "api_type": "openai_chat",
       "endpoint": "https://api.deepseek.com/v1/chat/completions",
       "env_key": "DEEPSEEK_API_KEY",
@@ -188,7 +155,7 @@
     "env_key": "KIE_API_KEY",
     "default_committee": [
       "claude-opus-5-6",
-      "grok-4.7"
+      "gpt-6.3-astra"
     ]
   },
   "openrouter": {

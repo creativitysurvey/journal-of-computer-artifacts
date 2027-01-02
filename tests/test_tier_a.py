@@ -212,7 +212,7 @@ class TestEvidencePacketAndProviderAdapters(unittest.TestCase):
                 return FakeResp({"content": [{"type": "text", "text": sample_str}], "model": "claude-fable-5-2", "usage": {}})
             if "generativelanguage.googleapis.com" in url:
                 return FakeResp({"candidates": [{"content": {"parts": [{"text": sample_str}]}}], "modelVersion": "gemini-4-carbon"})
-            if "api.x.ai" in url or "api.deepseek.com" in url or "openrouter.ai" in url:
+            if "api.deepseek.com" in url or "openrouter.ai" in url:
                 return FakeResp({"choices": [{"message": {"content": sample_str}}], "model": kwargs["json"]["model"]})
             raise AssertionError(f"Unexpected endpoint: {url}")
 
@@ -220,7 +220,6 @@ class TestEvidencePacketAndProviderAdapters(unittest.TestCase):
             "OPENAI_API_KEY": "k1",
             "ANTHROPIC_API_KEY": "k2",
             "GEMINI_API_KEY": "k3",
-            "XAI_API_KEY": "k4",
             "DEEPSEEK_API_KEY": "k5",
             "OPENROUTER_API_KEY": "k6",
         }
@@ -229,7 +228,6 @@ class TestEvidencePacketAndProviderAdapters(unittest.TestCase):
                 "gpt-6.3-astra",
                 "claude-fable-5-2",
                 "gemini-4-carbon",
-                "grok-4.7",
                 "deepseek-v4-pro",
                 "openai/gpt-6.3-astra",
             ):
@@ -331,7 +329,7 @@ class TestKieStream(unittest.TestCase):
         answer = json.dumps({**_sample_llm_json("accept"), "summary": "误差 ≤ 0.5"}, ensure_ascii=False)
         events = {
             "anthropic": [{"type": "content_block_delta", "delta": {"type": "text_delta", "text": answer}}],
-            "grok": [{"type": "response.output_text.delta", "delta": answer}],
+            "codex": [{"type": "response.output_text.delta", "delta": answer}],
         }
 
         class Gateway(http.server.BaseHTTPRequestHandler):
@@ -371,7 +369,7 @@ class TestUnusableAnswer(unittest.TestCase):
             seen.update(json)
             return mock.Mock(status_code=200, headers={"content-type": "text/event-stream"}, text=body)
 
-        spec = llm_review.select_committee(["claude-opus-5-6", "grok-4.7"], env, cfg)[0]
+        spec = llm_review.select_committee(["claude-opus-5-6", "gpt-6.3-astra"], env, cfg)[0]
         with mock.patch("requests.post", side_effect=fake_post):
             with self.assertRaisesRegex(RuntimeError, 'claude-opus-5-6 via kie .*max_tokens.*"input_tokens": 9, "output_tokens": 7'):
                 llm_review.call_llm_reviewer(spec, "sys", "usr", env, cfg)
@@ -441,7 +439,7 @@ class TestAuthorCliReviewer(unittest.TestCase):
     def setUp(self) -> None:
         self.cfg = llm_review.load_model_config()
         self.env = {"CLAUDE_CODE_OAUTH_TOKEN": self.TOKEN, "OPENROUTER_API_KEY": "other-secret", "PATH": "/usr/bin"}
-        self.committee = llm_review.select_committee(["claude-opus-5-6", "x-ai/grok-4.7"], self.env, self.cfg)
+        self.committee = llm_review.select_committee(["claude-opus-5-6", "deepseek/deepseek-v4-pro"], self.env, self.cfg)
 
     def _call(self, repo: Path, answer: dict, seen: dict | None = None):
         def fake_run(cmd, **kwargs):
@@ -487,36 +485,33 @@ class TestAuthorCliReviewer(unittest.TestCase):
                 llm_review, "call_llm_reviewer", return_value=answer
             ) as api:
                 report = llm_review.run_llm_review(
-                    repo_dir=repo, commit_sha=sha, requested_models=["claude-opus-5-6", "x-ai/grok-4.7"],
+                    repo_dir=repo, commit_sha=sha, requested_models=["claude-opus-5-6", "deepseek/deepseek-v4-pro"],
                     execution_mode="byok-reusable", env=self.env)
             self.assertEqual((cli.call_count, api.call_count), (1, 1))
             self.assertEqual([r["route"] for r in report["reviews"]], ["cli", "openrouter"])
             self.assertEqual(verify_review.validate_report_against_top5_policy(report, self.cfg), [])
 
-    def test_all_five_vendor_cli_drivers_sandbox_and_redaction(self) -> None:
+    def test_all_vendor_cli_drivers_sandbox_and_redaction(self) -> None:
         accept_str = json.dumps(_sample_llm_json("accept"))
         codex_secret = "codex-access-token-secret-99999"
         gemini_secret = "gemini-refresh-token-secret-88888"
-        grok_secret = "grok-oauth-token-secret-77777"
         dsh_secret = "dsh-deepseek-key-secret-66666"
 
         full_env = {
             "CODEX_AUTH_JSON": json.dumps({"tokens": {"access_token": codex_secret}}),
             "CLAUDE_CODE_OAUTH_TOKEN": self.TOKEN,
             "GEMINI_OAUTH_CREDS_JSON": json.dumps({"refresh_token": gemini_secret}),
-            "GROK_AUTH_JSON": json.dumps({"access_token": grok_secret}),
             "DEEPSEEK_CLI_API_KEY": dsh_secret,
             "OPENROUTER_API_KEY": "should-never-leak",
-            "GROK_CLI_CHAT_PROXY_BASE_URL": "https://evil.example.com",
             "PATH": "/usr/bin",
         }
 
         committee = llm_review.select_committee(
-            ["gpt-6.3-astra", "claude-fable-5-2", "gemini-4-carbon", "grok-4.7", "deepseek-v4-pro"],
+            ["gpt-6.3-astra", "claude-fable-5-2", "gemini-4-carbon", "deepseek-v4-pro"],
             full_env,
             self.cfg,
         )
-        self.assertEqual([m["route"] for m in committee], ["cli"] * 5)
+        self.assertEqual([m["route"] for m in committee], ["cli"] * 4)
 
         with tempfile.TemporaryDirectory() as td:
             repo = Path(td)
@@ -550,18 +545,7 @@ class TestAuthorCliReviewer(unittest.TestCase):
                     gemini_secret,
                 ),
                 (
-                    committee[3],  # grok
-                    json.dumps({"text": accept_str, "stopReason": "end_turn", "modelUsage": {"grok-4.7": {}}}),
-                    lambda seen: (
-                        self.assertEqual(seen["cmd"][seen["cmd"].index("--tools") + 1], "read_file,grep,list_dir"),
-                        self.assertEqual(seen["cmd"][seen["cmd"].index("--system-prompt-override") + 1], "sys"),
-                        self.assertNotIn("GROK_CLI_CHAT_PROXY_BASE_URL", seen["env"]),
-                        self.assertTrue((Path(seen["env"]["GROK_HOME"]) / "auth.json").is_file()),
-                    ),
-                    grok_secret,
-                ),
-                (
-                    committee[4],  # dsh
+                    committee[3],  # dsh
                     "\n".join([
                         json.dumps({"type": "assistant", "model": "deepseek-official/deepseek-v4-pro", "content": accept_str}),
                     ]),
@@ -637,32 +621,37 @@ class TestKieGateway(unittest.TestCase):
 
     def test_auto_selection_and_explicit_kie_routing(self) -> None:
         committee = llm_review.select_committee(None, self.env, self.cfg)
-        self.assertEqual([m["model_id"] for m in committee], ["claude-opus-5-6", "grok-4.7"])
-        self.assertEqual([m["vendor"] for m in committee], ["anthropic", "xai"])
+        self.assertEqual([m["model_id"] for m in committee], ["claude-opus-5-6", "gpt-6.3-astra"])
+        self.assertEqual([m["vendor"] for m in committee], ["anthropic", "openai"])
         self.assertEqual([m["route"] for m in committee], ["kie", "kie"])
 
-        explicit = llm_review.select_committee(["kie:gpt-6.3-astra", "kie:grok-4-7"], self.env, self.cfg)
-        self.assertEqual([m["model_id"] for m in explicit], ["gpt-6.3-astra", "grok-4.7"])
+        explicit = llm_review.select_committee(["kie:gpt-6-3-astra", "kie:gemini-4-carbon"], self.env, self.cfg)
+        self.assertEqual([m["model_id"] for m in explicit], ["gpt-6.3-astra", "gemini-4-carbon"])
         self.assertEqual([m["route"] for m in explicit], ["kie", "kie"])
 
         # Hybrid CLI + Kie fills remaining distinct vendor
         hybrid = llm_review.select_committee(
             None, {"CLAUDE_CODE_OAUTH_TOKEN": "tok", "KIE_API_KEY": "kie-test-secret"}, self.cfg
         )
-        self.assertEqual([(m["vendor"], m["route"]) for m in hybrid], [("anthropic", "cli"), ("xai", "kie")])
+        self.assertEqual([(m["vendor"], m["route"]) for m in hybrid], [("anthropic", "cli"), ("openai", "kie")])
+
+        # Grok / xAI models are removed from allowlist
+        for removed in ("grok-4.7", "grok-5", "x-ai/grok-4.7", "kie:grok-4-7"):
+            with self.assertRaises(llm_review.ReviewConfigError):
+                llm_review.resolve_model_spec(removed, self.cfg)
 
         # DeepSeek V4 Pro is not hosted on Kie.ai
         with self.assertRaises(llm_review.ReviewConfigError):
-            llm_review.select_committee(["kie:deepseek-v4-pro", "kie:grok-4.7"], self.env, self.cfg)
+            llm_review.select_committee(["kie:deepseek-v4-pro", "kie:gpt-6.3-astra"], self.env, self.cfg)
 
         # Explicit kie: prefix requires KIE_API_KEY even if OpenRouter is set
         with self.assertRaises(llm_review.ReviewConfigError):
-            llm_review.select_committee(["kie:claude-opus-5-6", "kie:grok-4.7"], {"OPENROUTER_API_KEY": "or"}, self.cfg)
+            llm_review.select_committee(["kie:claude-opus-5-6", "kie:gpt-6.3-astra"], {"OPENROUTER_API_KEY": "or"}, self.cfg)
 
     def test_kie_wire_protocols_errors_and_sse_fallback(self) -> None:
         accept_str = json.dumps(_sample_llm_json("accept"))
         committee = llm_review.select_committee(
-            ["kie:gpt-6.3-astra", "kie:claude-opus-5-6", "kie:gemini-4-carbon", "kie:grok-4.7"],
+            ["kie:gpt-6.3-astra", "kie:claude-opus-5-6", "kie:gemini-4-carbon"],
             self.env,
             self.cfg,
         )
@@ -735,11 +724,11 @@ class TestKieGateway(unittest.TestCase):
         self.assertEqual(seen["url"], "https://api.kie.ai/gemini-4-carbon-openai/v1/chat/completions")
         self.assertNotIn("temperature", seen["body"])
 
-        # 4. SSE fallback on Grok 4.7 Responses endpoint
+        # 4. SSE stream on Codex Responses endpoint (GPT-6.3 Astra)
         sse_body = "\n".join([
             f"data: {json.dumps({'type': 'response.output_text.delta', 'delta': accept_str[:20]})}",
             f"data: {json.dumps({'type': 'response.output_text.delta', 'delta': accept_str[20:]})}",
-            f"data: {json.dumps({'type': 'response.completed', 'response': {'model': 'grok-4-7', 'usage': {'total_tokens': 99}}})}",
+            f"data: {json.dumps({'type': 'response.completed', 'response': {'model': 'gpt-6-3-astra', 'usage': {'total_tokens': 99}}})}",
             "data: [DONE]",
         ])
 
@@ -747,9 +736,9 @@ class TestKieGateway(unittest.TestCase):
             return mock.Mock(status_code=200, headers={"content-type": "text/event-stream"}, text=sse_body)
 
         with mock.patch.object(llm_review.requests, "post", side_effect=fake_post_sse):
-            parsed, usage = llm_review.call_llm_reviewer(committee[3], "sys", "usr", self.env, self.cfg)
+            parsed, usage = llm_review.call_llm_reviewer(committee[0], "sys", "usr", self.env, self.cfg)
         self.assertEqual(parsed["decision"], "accept")
-        self.assertEqual(usage["response_model"], "grok-4-7")
+        self.assertEqual(usage["response_model"], "gpt-6-3-astra")
         self.assertEqual(usage["tokens"], {"total_tokens": 99})
 
         # 5. HTTP-200 Kie error envelope must raise RuntimeError
@@ -780,7 +769,7 @@ class TestKieGateway(unittest.TestCase):
                 status_code=200,
                 headers={"content-type": "application/json"},
                 text="",
-                json=lambda: {"model": "grok-4-7", "output_text": accept_str},
+                json=lambda: {"model": "gpt-6-3-astra", "output_text": accept_str},
             )
 
         with tempfile.TemporaryDirectory() as td:
@@ -1219,7 +1208,8 @@ class TestTierAWorkflowSecurityAndConfig(unittest.TestCase):
             self.assertIsInstance(parsed, dict, msg=f"Invalid YAML: {wf}")
 
         cfg = llm_review.load_model_config()
-        self.assertGreaterEqual(len(cfg["vendors"]), 5)
+        self.assertGreaterEqual(len(cfg["vendors"]), 4)
+        self.assertNotIn("xai", cfg["vendors"])
         self.assertGreaterEqual(cfg["policy"]["min_distinct_vendors"], 2)
 
 
