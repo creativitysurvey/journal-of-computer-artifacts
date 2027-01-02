@@ -143,6 +143,7 @@ jobs:
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          KIE_API_KEY: ${{ secrets.KIE_API_KEY }}
         run: |
           mkdir -p _review_out
           PID="${{ steps.resolve.outputs.paper_id }}"
@@ -175,7 +176,7 @@ jobs:
           fi
           cat <<'EOF' >> review_verification_report.md
 
-          > **Tip:** Journal-hosted Tier A review requires at least 2 distinct Top-5 vendor API keys configured in JCA repository Secrets (e.g. `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `XAI_API_KEY`, `DEEPSEEK_API_KEY`, or `OPENROUTER_API_KEY`). Alternatively, authors can run the official BYOK workflow (`review-reusable.yml`) on their own repository and comment `/verify-review <run_url>`.
+          > **Tip:** Journal-hosted Tier A review requires at least 2 distinct Top-5 vendor API keys configured in JCA repository Secrets (e.g. `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `XAI_API_KEY`, `DEEPSEEK_API_KEY`, `KIE_API_KEY`, or `OPENROUTER_API_KEY`). Alternatively, authors can run the official BYOK workflow (`review-reusable.yml`) on their own repository and comment `/verify-review <run_url>`.
           EOF
 
       - name: Validate & Record Review + Apply Dual-Lock Tier A Promotion
