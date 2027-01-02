@@ -1156,7 +1156,7 @@ def call_cli_reviewer(
                 "--tools", "read_file,grep,list_dir",
                 "--disallowed-tools", "Agent,web_search,web_fetch,run_terminal_cmd",
                 "--disable-web-search", "--no-subagents", "--no-auto-update",
-                "--system-prompt-override", "--rules", system_prompt,
+                "--system-prompt-override", system_prompt,
             ]
 
         elif driver == "dsh":
