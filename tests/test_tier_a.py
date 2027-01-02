@@ -360,6 +360,24 @@ class TestKieStream(unittest.TestCase):
         self.assertEqual([body["stream"] for body in bodies], [True, True])
 
 
+class TestUnusableAnswer(unittest.TestCase):
+    def test_an_answer_lost_to_the_token_limit_is_explained(self) -> None:
+        cfg, env, seen = llm_review.load_model_config(), {"KIE_API_KEY": "k"}, {}
+        body = "\n\n".join("data: " + json.dumps(event) for event in (
+            {"type": "message_start", "message": {"usage": {"input_tokens": 9}}},
+            {"type": "message_delta", "delta": {"stop_reason": "max_tokens"}, "usage": {"output_tokens": 7}}))
+
+        def fake_post(url, headers=None, json=None, timeout=None):
+            seen.update(json)
+            return mock.Mock(status_code=200, headers={"content-type": "text/event-stream"}, text=body)
+
+        spec = llm_review.select_committee(["claude-opus-5-6", "grok-4.7"], env, cfg)[0]
+        with mock.patch("requests.post", side_effect=fake_post):
+            with self.assertRaisesRegex(RuntimeError, 'claude-opus-5-6 via kie .*max_tokens.*"input_tokens": 9, "output_tokens": 7'):
+                llm_review.call_llm_reviewer(spec, "sys", "usr", env, cfg)
+        self.assertEqual(seen["max_tokens"], llm_review.CLAUDE_MAX_TOKENS)
+
+
 class TestWorkflowConditions(unittest.TestCase):
     def test_conditions_do_not_use_secrets(self) -> None:
         """GitHub rejects a whole workflow file when an `if` refers to the secrets context."""
@@ -645,7 +663,7 @@ class TestKieGateway(unittest.TestCase):
         self.assertEqual(seen["url"], "https://api.kie.ai/anthropic/v1/messages")
         self.assertEqual(seen["headers"]["Authorization"], "Bearer kie-test-secret")
         self.assertNotIn("temperature", seen["body"])
-        self.assertEqual(seen["body"]["max_tokens"], 32_000)
+        self.assertEqual(seen["body"]["max_tokens"], llm_review.CLAUDE_MAX_TOKENS)
 
         # 3. OpenAI Chat on Kie (Gemini 4 Carbon)
         seen.clear()
