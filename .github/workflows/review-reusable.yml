@@ -30,8 +30,20 @@ on:
         required: false
       OPENROUTER_API_KEY:
         required: false
+      CODEX_AUTH_JSON:
+        description: "OpenAI Codex CLI ~/.codex/auth.json from `codex login`, used instead of OPENAI_API_KEY"
+        required: false
       CLAUDE_CODE_OAUTH_TOKEN:
         description: "Claude subscription token from `claude setup-token`, used instead of ANTHROPIC_API_KEY"
+        required: false
+      GEMINI_OAUTH_CREDS_JSON:
+        description: "Google Gemini CLI ~/.gemini/oauth_creds.json, used instead of GEMINI_API_KEY"
+        required: false
+      GROK_AUTH_JSON:
+        description: "xAI Grok CLI ~/.grok/auth.json from `grok login`, used instead of XAI_API_KEY"
+        required: false
+      DEEPSEEK_CLI_API_KEY:
+        description: "DeepSeek API key to run DeepSeek Harness (`dsh`) headless read-only CLI agent"
         required: false
 
 jobs:
@@ -71,18 +83,48 @@ jobs:
       - name: Install JCA Engine Dependencies
         run: pip install --quiet -r jca-engine/scripts/requirements.txt
 
-      - name: Setup Node for the Author's LLM CLI
+      - name: Setup Node for the Author's LLM CLIs
+        if: |
+          secrets.CODEX_AUTH_JSON != '' ||
+          secrets.CLAUDE_CODE_OAUTH_TOKEN != '' ||
+          secrets.GEMINI_OAUTH_CREDS_JSON != '' ||
+          secrets.DEEPSEEK_CLI_API_KEY != ''
         uses: actions/setup-node@v4
         with:
           node-version: "22"
 
-      - name: Install the Author's LLM CLI at JCA's Pinned Version
+      - name: Install Author's Official LLM CLIs at JCA's Pinned Versions
         env:
-          HAS_CLAUDE_LOGIN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+          HAS_CODEX_CLI: ${{ secrets.CODEX_AUTH_JSON != '' }}
+          HAS_CLAUDE_CLI: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+          HAS_GEMINI_CLI: ${{ secrets.GEMINI_OAUTH_CREDS_JSON != '' }}
+          HAS_GROK_CLI: ${{ secrets.GROK_AUTH_JSON != '' }}
+          HAS_DSH_CLI: ${{ secrets.DEEPSEEK_CLI_API_KEY != '' }}
         run: |
-          if [ "${HAS_CLAUDE_LOGIN}" = "true" ]; then
-            npm install --global "$(jq -r '.vendors.anthropic.cli | .npm_package + "@" + .version' jca-engine/config/top5_models.json)"
+          CFG="jca-engine/config/top5_models.json"
+          if [ "${HAS_CODEX_CLI}" = "true" ]; then
+            npm install --global "$(jq -r '.vendors.openai.cli | .npm_package + "@" + .version' "$CFG")"
+            codex --version
+          fi
+          if [ "${HAS_CLAUDE_CLI}" = "true" ]; then
+            npm install --global "$(jq -r '.vendors.anthropic.cli | .npm_package + "@" + .version' "$CFG")"
             claude --version
+          fi
+          if [ "${HAS_GEMINI_CLI}" = "true" ]; then
+            npm install --global "$(jq -r '.vendors.google.cli | .npm_package + "@" + .version' "$CFG")"
+            gemini --version
+          fi
+          if [ "${HAS_GROK_CLI}" = "true" ]; then
+            INSTALL_URL="$(jq -r '.vendors.xai.cli.install_script' "$CFG")"
+            curl -fsSL "$INSTALL_URL" | bash
+            echo "$HOME/.grok/bin" >> "$GITHUB_PATH"
+            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+            export PATH="$HOME/.grok/bin:$HOME/.local/bin:$PATH"
+            grok --version
+          fi
+          if [ "${HAS_DSH_CLI}" = "true" ]; then
+            npm install --global "$(jq -r '.vendors.deepseek.cli | .npm_package + "@" + .version' "$CFG")"
+            dsh --version
           fi
 
       - name: Execute Top-5 Multi-Vendor LLM Committee Review
@@ -101,7 +143,11 @@ jobs:
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          GEMINI_OAUTH_CREDS_JSON: ${{ secrets.GEMINI_OAUTH_CREDS_JSON }}
+          GROK_AUTH_JSON: ${{ secrets.GROK_AUTH_JSON }}
+          DEEPSEEK_CLI_API_KEY: ${{ secrets.DEEPSEEK_CLI_API_KEY }}
         run: |
           mkdir -p review-output
           EXTRA_ARGS=()
