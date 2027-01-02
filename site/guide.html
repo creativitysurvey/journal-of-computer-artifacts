@@ -298,7 +298,15 @@ jobs:
       <h3>Path A: Author BYOK Official Reusable Workflow (Immediate, Zero Journal Quota)</h3>
       <ol>
         <li>Store at least two distinct Top-5 vendor API keys (e.g. <code>OPENAI_API_KEY</code> and <code>ANTHROPIC_API_KEY</code>, or a single <code>OPENROUTER_API_KEY</code>) as Actions Secrets in your paper repository.</li>
-        <li>Optional: review with your own Claude subscription instead of an Anthropic API key. Run <code>claude setup-token</code> on your computer and store the token as the secret <code>CLAUDE_CODE_OAUTH_TOKEN</code>. The official workflow then runs Claude Code on the GitHub-hosted runner with read-only tools. A second vendor is still required, and reviews run on your own computer are not accepted.</li>
+        <li>Optional — <strong>Official Vendor CLIs / Subscriptions:</strong> Instead of raw API keys, you can authenticate any Top-5 vendor via its official CLI on the GitHub-hosted runner (each runs strictly read-only on a clean copy of the submission with no shell/network writes; at least two distinct vendors are still required, and local self-run reviews are not accepted):
+          <ul>
+            <li><strong>OpenAI Codex CLI (<code>CODEX_AUTH_JSON</code>):</strong> Run <code>codex login</code> locally and store <code>~/.codex/auth.json</code> as a secret.</li>
+            <li><strong>Anthropic Claude Code (<code>CLAUDE_CODE_OAUTH_TOKEN</code>):</strong> Run <code>claude setup-token</code> locally and store the token as a secret.</li>
+            <li><strong>Google Gemini CLI (<code>GEMINI_OAUTH_CREDS_JSON</code>):</strong> Sign in with Gemini CLI (Code Assist Standard/Enterprise) and store <code>~/.gemini/oauth_creds.json</code> as a secret.</li>
+            <li><strong>xAI Grok CLI (<code>GROK_AUTH_JSON</code>):</strong> Run <code>grok login</code> locally and store <code>~/.grok/auth.json</code> as a secret.</li>
+            <li><strong>DeepSeek Harness CLI (<code>DEEPSEEK_CLI_API_KEY</code>):</strong> Store your DeepSeek API key as <code>DEEPSEEK_CLI_API_KEY</code> to run <code>dsh --profile headless --permission-mode read-only</code> as an agentic file-reading reviewer.</li>
+          </ul>
+        </li>
         <li>Add <code>.github/workflows/jca-review.yml</code> calling JCA's official <code>review-reusable.yml</code> (pinned to GitHub-hosted <code>ubuntu-latest</code> with hardcoded official API endpoints; self-hosted runners are rejected):
           <div class="code-wrap">
             <button class="copy-btn" data-copy="tpl-review-wf">Copy YAML</button>
@@ -328,7 +336,11 @@ jobs:
       XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
       DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}</code></pre>
+      CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      GEMINI_OAUTH_CREDS_JSON: ${{ secrets.GEMINI_OAUTH_CREDS_JSON }}
+      GROK_AUTH_JSON: ${{ secrets.GROK_AUTH_JSON }}
+      DEEPSEEK_CLI_API_KEY: ${{ secrets.DEEPSEEK_CLI_API_KEY }}</code></pre>
           </div>
         </li>
         <li>After the workflow finishes, comment on your JCA submission Issue:

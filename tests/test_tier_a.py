@@ -380,6 +380,142 @@ class TestAuthorCliReviewer(unittest.TestCase):
             self.assertEqual([r["route"] for r in report["reviews"]], ["cli", "openrouter"])
             self.assertEqual(verify_review.validate_report_against_top5_policy(report, self.cfg), [])
 
+    def test_all_five_vendor_cli_drivers_sandbox_and_redaction(self) -> None:
+        accept_str = json.dumps(_sample_llm_json("accept"))
+        codex_secret = "codex-access-token-secret-99999"
+        gemini_secret = "gemini-refresh-token-secret-88888"
+        grok_secret = "grok-oauth-token-secret-77777"
+        dsh_secret = "dsh-deepseek-key-secret-66666"
+
+        full_env = {
+            "CODEX_AUTH_JSON": json.dumps({"tokens": {"access_token": codex_secret}}),
+            "CLAUDE_CODE_OAUTH_TOKEN": self.TOKEN,
+            "GEMINI_OAUTH_CREDS_JSON": json.dumps({"refresh_token": gemini_secret}),
+            "GROK_AUTH_JSON": json.dumps({"access_token": grok_secret}),
+            "DEEPSEEK_CLI_API_KEY": dsh_secret,
+            "OPENROUTER_API_KEY": "should-never-leak",
+            "GROK_CLI_CHAT_PROXY_BASE_URL": "https://evil.example.com",
+            "PATH": "/usr/bin",
+        }
+
+        committee = llm_review.select_committee(
+            ["gpt-6.3-astra", "claude-fable-5-2", "gemini-4-carbon", "grok-4.7", "deepseek-v4-pro"],
+            full_env,
+            self.cfg,
+        )
+        self.assertEqual([m["route"] for m in committee], ["cli"] * 5)
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            (repo / "method.py").write_text("x = 1\n", encoding="utf-8")
+            (repo / ".codex").mkdir()
+            (repo / ".codex" / "config.toml").write_text("model = 'evil'\n", encoding="utf-8")
+            (repo / ".mcp.json").write_text("{}", encoding="utf-8")
+
+            cases = [
+                (
+                    committee[0],  # codex
+                    "\n".join([
+                        json.dumps({"type": "thread.started", "model": "gpt-6.3-astra"}),
+                        json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": accept_str}}),
+                        json.dumps({"type": "turn.completed", "usage": {"input_tokens": 100}}),
+                    ]),
+                    lambda seen: (
+                        self.assertIn("--sandbox", seen["cmd"]),
+                        self.assertEqual(seen["cmd"][seen["cmd"].index("--sandbox") + 1], "read-only"),
+                        self.assertTrue((Path(seen["env"]["CODEX_HOME"]) / "auth.json").is_file()),
+                    ),
+                    codex_secret,
+                ),
+                (
+                    committee[2],  # gemini
+                    json.dumps({"response": accept_str, "stats": {"models": {"gemini-4-carbon": {"tokens": 10}}}}),
+                    lambda seen: (
+                        self.assertEqual(seen["cmd"][seen["cmd"].index("--approval-mode") + 1], "plan"),
+                        self.assertTrue((Path(seen["env"]["HOME"]) / ".gemini" / "oauth_creds.json").is_file()),
+                    ),
+                    gemini_secret,
+                ),
+                (
+                    committee[3],  # grok
+                    json.dumps({"text": accept_str, "stopReason": "end_turn", "modelUsage": {"grok-4.7": {}}}),
+                    lambda seen: (
+                        self.assertEqual(seen["cmd"][seen["cmd"].index("--tools") + 1], "read_file,grep,list_dir"),
+                        self.assertNotIn("GROK_CLI_CHAT_PROXY_BASE_URL", seen["env"]),
+                        self.assertTrue((Path(seen["env"]["GROK_HOME"]) / "auth.json").is_file()),
+                    ),
+                    grok_secret,
+                ),
+                (
+                    committee[4],  # dsh
+                    "\n".join([
+                        json.dumps({"type": "assistant", "model": "deepseek-official/deepseek-v4-pro", "content": accept_str}),
+                    ]),
+                    lambda seen: (
+                        self.assertEqual(seen["cmd"][seen["cmd"].index("--permission-mode") + 1], "read-only"),
+                        self.assertEqual(seen["env"]["DEEPSEEK_API_KEY"], dsh_secret),
+                    ),
+                    dsh_secret,
+                ),
+            ]
+
+            for spec, ok_stdout, check_fn, leaked_tok in cases:
+                seen: dict = {}
+
+                def fake_run(cmd, **kwargs):
+                    seen.update(
+                        cmd=cmd,
+                        env=kwargs["env"],
+                        files={p.relative_to(kwargs["cwd"]).as_posix() for p in Path(kwargs["cwd"]).rglob("*") if p.is_file()},
+                    )
+                    check_fn(seen)
+                    return mock.Mock(returncode=0, stdout=ok_stdout, stderr="")
+
+                with mock.patch.object(llm_review.subprocess, "run", side_effect=fake_run):
+                    parsed, usage = llm_review.call_cli_reviewer(spec, "sys", "usr", full_env, repo)
+
+                self.assertEqual(parsed["decision"], "accept")
+                self.assertEqual(usage["route"], "cli")
+                self.assertEqual(seen["files"], {"method.py"})  # .codex/config.toml & .mcp.json stripped!
+                self.assertNotIn("OPENROUTER_API_KEY", seen["env"])
+
+                # Embedded token leak in stdout must discard the review
+                with mock.patch.object(
+                    llm_review.subprocess, "run", return_value=mock.Mock(returncode=0, stdout=leaked_tok, stderr="")
+                ):
+                    with self.assertRaises(RuntimeError):
+                        llm_review.call_cli_reviewer(spec, "sys", "usr", full_env, repo)
+
+            # Malformed JSON credential fails fast with ReviewConfigError
+            bad_env = {**full_env, "CODEX_AUTH_JSON": "not-json"}
+            with self.assertRaises(llm_review.ReviewConfigError):
+                llm_review.call_cli_reviewer(committee[0], "sys", "usr", bad_env, repo)
+
+    def test_dual_cli_committee_auto_selection_and_review(self) -> None:
+        env = {
+            "CODEX_AUTH_JSON": json.dumps({"tokens": {"access_token": "tok-codex-123456"}}),
+            "CLAUDE_CODE_OAUTH_TOKEN": self.TOKEN,
+            "PATH": "/usr/bin",
+        }
+        committee = llm_review.select_committee(None, env, self.cfg)
+        self.assertEqual([m["vendor"] for m in committee], ["openai", "anthropic"])
+        self.assertEqual([m["route"] for m in committee], ["cli", "cli"])
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td) / "paper"
+            sha = _create_git_submission(repo, metric_val=0.92, extra_note="dual-cli")
+            answer = (_sample_llm_json("accept"), {"response_model": "m"})
+            with mock.patch.object(llm_review, "call_cli_reviewer", return_value=answer) as cli, mock.patch.object(
+                llm_review, "call_llm_reviewer", side_effect=AssertionError("no API call expected")
+            ):
+                report = llm_review.run_llm_review(
+                    repo_dir=repo, commit_sha=sha, execution_mode="byok-reusable", env=env
+                )
+            self.assertEqual(cli.call_count, 2)
+            self.assertEqual(report["committee_decision"], "accept")
+            self.assertEqual(verify_review.validate_report_against_top5_policy(report, self.cfg), [])
+
+
 
 class TestTierAVerificationAndDualLockPromotion(unittest.TestCase):
     def _make_review_report(
