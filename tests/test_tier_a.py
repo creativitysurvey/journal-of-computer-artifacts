@@ -267,6 +267,61 @@ class TestEvidencePacketAndProviderAdapters(unittest.TestCase):
         self.assertEqual(hardcoded["effective_decision"], "reject")
 
 
+class TestReviewersChooseTheEvidence(unittest.TestCase):
+    def _large_submission(self, td: str) -> tuple[Path, str]:
+        repo = Path(td) / "large"
+        sha = _create_git_submission(repo, metric_val=0.9, extra_note="large")
+        manifest = yaml.safe_load((repo / "jca-manifest.yaml").read_text(encoding="utf-8"))
+        code = repo / manifest["artifact"]["code_dir"]
+        for i in range(60):
+            (code / f"a_wrapper_{i:02d}.py").write_text(f"# wrapper {i}\n" + "x = 1\n" * 5_000, encoding="utf-8")
+        (code / "z_method.py").write_text("# METHOD-START\n" + "y = 2\n" * 8_000 + "# METHOD-END\n", encoding="utf-8")
+        (code / "z_copy.py").write_bytes((code / "z_method.py").read_bytes())
+        return repo, sha
+
+    def test_requested_file_is_shown_in_full_and_omissions_are_named(self) -> None:
+        cfg = llm_review.load_model_config()
+        committee = llm_review.select_committee(None, {"OPENROUTER_API_KEY": "k"}, cfg)
+        with tempfile.TemporaryDirectory() as td:
+            repo, sha = self._large_submission(td)
+            manifest = yaml.safe_load((repo / "jca-manifest.yaml").read_text(encoding="utf-8"))
+            method = manifest["artifact"]["code_dir"].strip("/") + "/z_method.py"
+            scale = 0.2
+
+            def choose(spec, system_prompt, user_prompt, env, config):
+                self.assertIn(method, user_prompt)
+                if spec is committee[0]:
+                    raise RuntimeError("provider down")
+                return {"files": [method, "../outside.txt", 7]}, {}
+
+            with mock.patch.object(llm_review, "call_llm_reviewer", side_effect=choose):
+                requested = llm_review.request_files(
+                    {"repo_dir": repo, "manifest": manifest, "scale": scale}, committee, {}, cfg)
+            self.assertEqual(requested, [method])
+
+            packet = llm_review.build_evidence_packet(repo, sha, requested_files=requested, scale=scale)
+            first = packet["code"]["files"][0]
+            self.assertEqual((first["path"], first["truncated"]), (method, False))
+            self.assertIn("METHOD-END", first["content"])
+            self.assertEqual(first["identical_copies"], [method.replace("z_method", "z_copy")])
+            self.assertTrue(packet["code"]["files_omitted"])
+            self.assertIn(packet["code"]["files_omitted"][0], llm_review.build_user_prompt(packet))
+
+    def test_small_submission_needs_no_choice(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td) / "small"
+            _create_git_submission(repo, metric_val=0.9, extra_note="small")
+            manifest = yaml.safe_load((repo / "jca-manifest.yaml").read_text(encoding="utf-8"))
+            with mock.patch.object(llm_review, "call_llm_reviewer", side_effect=AssertionError("no call expected")):
+                self.assertEqual(llm_review.request_files(
+                    {"repo_dir": repo, "manifest": manifest, "scale": 1.0}, [{}], {}, {}), [])
+
+    def test_limits_follow_the_smallest_context(self) -> None:
+        large, small = {"context_tokens": 1_000_000}, {"context_tokens": 256_000}
+        self.assertEqual(llm_review.evidence_scale([large, large]), 1.0)
+        self.assertLess(llm_review.evidence_scale([large, small]), 1.0)
+
+
 class TestTierAVerificationAndDualLockPromotion(unittest.TestCase):
     def _make_review_report(
         self,
