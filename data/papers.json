@@ -1,5 +1,5 @@
 {
-  "updated_at": "2027-01-02T05:22:05Z",
+  "updated_at": "2027-01-02T05:29:24Z",
   "papers": [
     {
       "id": "jca-2026-frozenecho",
@@ -56,7 +56,7 @@
       "stars": 0,
       "forks": 0,
       "stars_30d_delta": 0,
-      "pushed_at": "2027-01-01T17:27:10Z",
+      "pushed_at": "2027-01-02T03:55:00Z",
       "tier": "B",
       "ae_status": "passed",
       "status": "active",
@@ -82,7 +82,8 @@
       "review_score": 1.0,
       "review_mode": "byok-reusable",
       "review_verified_at": "2027-01-02T05:22:05Z",
-      "review_run_url": "https://github.com/creativitysurvey/jam-icp/actions/runs/53253082802"
+      "review_run_url": "https://github.com/creativitysurvey/jam-icp/actions/runs/53253082802",
+      "archived": false
     }
   ]
 }
