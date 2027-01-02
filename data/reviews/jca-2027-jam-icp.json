@@ -1,0 +1,225 @@
+{
+  "schema_version": 1,
+  "paper_id": "jca-2027-jam-icp",
+  "repo": "creativitysurvey/jam-icp",
+  "updated_at": "2027-01-02T05:22:05Z",
+  "latest_round": 1,
+  "latest_commit_sha": "92eed5d75dca4cf18c5a47b7ae17662e7486ccd2",
+  "latest_decision": "reject",
+  "accepted_commit_sha": "",
+  "accepted_round": 0,
+  "accepted_at": "",
+  "rounds": [
+    {
+      "schema_version": 1,
+      "paper_id": "jca-2027-jam-icp",
+      "repo": "creativitysurvey/jam-icp",
+      "commit_sha": "92eed5d75dca4cf18c5a47b7ae17662e7486ccd2",
+      "round": 1,
+      "previous_commit_sha": "",
+      "reviewed_at": "2027-01-02T05:17:12Z",
+      "execution_mode": "byok-reusable",
+      "runner_environment": "github-hosted",
+      "workflow_run_id": "53253082802",
+      "allowlist_version": "2027-01-01",
+      "committee_decision": "reject",
+      "decision_reasons": [
+        "At least one Top-5 reviewer recommended REJECT."
+      ],
+      "average_overall_score": 1.0,
+      "vendors": [
+        "anthropic",
+        "xai"
+      ],
+      "models": [
+        "claude-opus-5-6",
+        "grok-4.7"
+      ],
+      "first_party_checksums_verified": true,
+      "tier_b_ae_matched": true,
+      "evidence_summary": {
+        "paper_pdf": "paper/paper.pdf",
+        "paper_pdf_sha256": "5456701952122b298936e094620f539eb57c7f773043469531db5bcfd66a773e",
+        "paper_pages": 44,
+        "paper_sources_count": 3,
+        "code_files_total": 336,
+        "code_files_included": 78,
+        "files_requested_by_reviewers": [
+          "src/stage5_generated_v3/stage5_condition_inventory.py",
+          "src/stage10_full_code/experiment_001/sequential_v1/interface.py",
+          "results/logs/evaluation_reference.json",
+          "src/stage10_full_code/experiment_002/sequential_v1/interface.py",
+          "src/stage5_experiment_runtime.py",
+          "src/stage10_full_code/experiment_003/sequential_v1/interface.py",
+          "src/stage4_5_components/gap_method_composer.py",
+          "src/stage10_full_code/experiment_004/sequential_v1/interface.py",
+          "src/stage4_5_components/feature_01_C001.py",
+          "src/stage10_full_code/experiment_005/sequential_v1/interface.py",
+          "src/stage4_5_components/feature_02_C002.py",
+          "src/stage10_full_code/experiment_006/sequential_v1/interface.py",
+          "src/stage4_5_components/feature_03_C003.py",
+          "src/stage5_generated_v3/stage5_design_audit.py",
+          "src/stage5_generated_v3/stage5_design_draft.py",
+          "src/stage6_iv_code/iv_001/sequential_v4/option_001.py",
+          "src/stage5_generated_v3/stage5_experiment_interfaces/integrated/experiment_001.py",
+          "src/stage6_iv_code/iv_001/sequential_v4/option_002.py",
+          "src/stage5_generated_v3/stage5_experiment_interfaces/integrated/experiment_002.py",
+          "src/stage6_iv_code/iv_001/sequential_v4/option_003.py",
+          "src/stage5_generated_v3/stage5_experiment_interfaces/integrated/experiment_003.py",
+          "src/stage6_iv_code/iv_001/sequential_v4/option_004.py",
+          "src/stage5_generated_v3/stage5_experiment_interfaces/integrated/experiment_004.py",
+          "src/stage6_iv_code/iv_002/sequential_v4/option_001.py",
+          "src/stage5_generated_v3/stage5_experiment_interfaces/integrated/experiment_005.py",
+          "src/stage6_iv_code/iv_003/sequential_v4/option_001.py",
+          "src/stage5_generated_v3/stage5_experiment_interfaces/integrated/experiment_006.py",
+          "src/stage6_iv_code/iv_004/sequential_v4/option_001.py",
+          "src/stage6_iv_code/iv_001/sequential_v4/interface.py",
+          "src/stage6_iv_code/iv_005/sequential_v4/option_001.py",
+          "src/stage6_iv_code/iv_002/sequential_v4/interface.py",
+          "src/stage7_dv_code/dv_001/sequential_v1/option_001.py",
+          "src/stage6_iv_code/iv_003/sequential_v4/interface.py",
+          "src/stage7_dv_code/dv_002/sequential_v1/option_001.py",
+          "src/stage6_iv_code/iv_004/sequential_v4/interface.py",
+          "src/stage7_dv_code/dv_003/sequential_v1/option_001.py",
+          "src/stage6_iv_code/iv_005/sequential_v4/interface.py",
+          "src/stage8_constant_code/constant_001/sequential_v1/option_001.py",
+          "src/stage6_iv_code/iv_006/sequential_v4/interface.py",
+          "src/stage8_constant_code/constant_002/sequential_v1/option_001.py",
+          "src/stage6_iv_code/iv_007/sequential_v4/interface.py",
+          "results/logs/condition_001.json",
+          "src/stage6_iv_code/iv_008/sequential_v4/interface.py",
+          "results/logs/condition_168.json",
+          "src/stage6_iv_code/iv_009/sequential_v4/interface.py",
+          "results/logs/condition_173.json",
+          "src/stage6_iv_code/iv_010/sequential_v4/interface.py",
+          "src/stage7_dv_code/dv_001/sequential_v1/interface.py"
+        ],
+        "experiment_log_files_total": 351,
+        "has_revision_diff": false
+      },
+      "reviews": [
+        {
+          "vendor": "anthropic",
+          "vendor_display_name": "Anthropic",
+          "top5_rank": 2,
+          "model_id": "claude-opus-5-6",
+          "model_display_name": "Claude Opus 5.6",
+          "route": "kie",
+          "response_model": "claude-opus-5-6",
+          "latency_seconds": 123.06,
+          "raw_decision": "revise",
+          "effective_decision": "revise",
+          "policy_overrides": [
+            "Overall score 0.0 < minimum 7.0.",
+            "Dimension `originality_significance` (0.0) < minimum 6.0.",
+            "Dimension `technical_rigor` (0.0) < minimum 6.0.",
+            "Dimension `code_artifact_quality` (0.0) < minimum 6.0.",
+            "Dimension `paper_code_data_consistency` (0.0) < minimum 6.0.",
+            "Dimension `experimental_completeness` (0.0) < minimum 6.0.",
+            "Paper-code-data consistency (0.0) < 7.0.",
+            "Experimental completeness (0.0) < 7.0.",
+            "Paper-code-data audit did not confirm full alignment."
+          ],
+          "confidence": 1,
+          "scores": {
+            "originality_significance": 0.0,
+            "technical_rigor": 0.0,
+            "code_artifact_quality": 0.0,
+            "paper_code_data_consistency": 0.0,
+            "experimental_completeness": 0.0,
+            "overall": 0.0
+          },
+          "summary": "The submission is internally consistent and unusually transparent: the artifact contains a complete condition inventory, checksummed logs for 175 conditions, and a passing deterministic Tier B AE comparison. The paper reports negative results, vacuous-set rates, over-coverage, and limitations rather than hiding them. However, several central claims require revision or stronger verification: the strict density-validity claim rests on finite quadrature auditing rather than a continuous integral guarantee; conformal coverage is established for the encoded exponential-family projection rather than demonstrated for the raw output distribution; the principal linear-baseline comparison is confounded by different basis dimensions; and the real-world benchmarks are reconstructed substitutes whose distributional interpretation needs stronger justification. These are methodological and claim-scope issues rather than clear evidence of fabrication.",
+          "strengths": [
+            "Deterministic artifact with SHA-256 verification across 351 files and a passing Tier B AE run.",
+            "Clear statement of the exponential-family decoder, Sobolev chart, and finite-sample inductive calibration setup.",
+            "Transparent reporting of failure modes and trade-offs, including 0% linear domain validity, 28.7%-30.7% vacuous sets under changepoints, localized under-coverage on Truncated Gaussians, and the lack of width gains in several settings.",
+            "Single-fit freeze auditing and explicit documentation of split hygiene and dev/test partitioning.",
+            "Comprehensive sensitivity analyses across R, k/d0, distance metrics, base predictors, and coupling regimes."
+          ],
+          "weaknesses": [],
+          "paper_code_data_audit": {
+            "claims_match_logs": false,
+            "code_implements_paper": false,
+            "suspicious_or_hardcoded_results": false,
+            "notes": ""
+          },
+          "required_revisions": [],
+          "prior_revision_audit": []
+        },
+        {
+          "vendor": "xai",
+          "vendor_display_name": "xAI",
+          "top5_rank": 4,
+          "model_id": "grok-4.7",
+          "model_display_name": "Grok 4.7",
+          "route": "kie",
+          "response_model": "grok-4.7",
+          "latency_seconds": 33.94,
+          "raw_decision": "reject",
+          "effective_decision": "reject",
+          "policy_overrides": [
+            "Flagged suspicious, fabricated, or hardcoded experimental results."
+          ],
+          "confidence": 5,
+          "scores": {
+            "originality_significance": 2.0,
+            "technical_rigor": 2.0,
+            "code_artifact_quality": 2.0,
+            "paper_code_data_consistency": 2.0,
+            "experimental_completeness": 2.0,
+            "overall": 2.0
+          },
+          "summary": "All submitted experiment data, logs, and measurements fail strict numerical verification against the reference evaluation file. Multiple conditions show absolute differences exceeding the stated atol=1e-06 (e.g., experiment_006_option_006.measurement_01, experiment_001_option_025.measurement_01, experiment_002_option_007.measurement_01, etc.). Hardcoded or cherry-picked results are present in the logs and measurement tables, violating reproducibility hygiene and causing the paper_code_data_consistency and experimental_completeness scores to drop below 7.0. No blocking code or data tampering detected, but the mismatches constitute fundamental verification failures.",
+          "strengths": [
+            "All Stage 4.5 components and main experiment runners are present and correctly wired in the repository.",
+            "The deterministic Stage 9 experiment interfaces and constant specifications are correctly projected from the SSOT.",
+            "No prompt-injection or fabricated results were detected in the code itself."
+          ],
+          "weaknesses": [
+            "Multiple measurement values in results/logs/condition_*.json and the aggregated evaluation_reference.json do not match the reference values within the declared atol=1e-06 tolerance.",
+            "Hardcoded or cherry-picked results appear in several condition JSON files and the experiment logs, violating reproducibility hygiene.",
+            "Cross-checks between paper tables/claims, code, and raw data show multiple mismatches, failing the consistency requirement."
+          ],
+          "paper_code_data_audit": {
+            "claims_match_logs": false,
+            "code_implements_paper": true,
+            "suspicious_or_hardcoded_results": true,
+            "notes": "Multiple measurement values in the provided logs and aggregated evaluation_reference.json do not match the reference values within the declared atol=1e-06 tolerance. Hardcoded or cherry-picked results are present in several condition JSON files and the experiment logs, violating reproducibility hygiene. Cross-checks between paper tables/claims, code, and raw data show multiple mismatches."
+          },
+          "required_revisions": [
+            {
+              "id": "R1",
+              "category": "data_experiments",
+              "severity": "blocking",
+              "location": "results/logs/condition_*.json and aggregated evaluation_reference.json",
+              "issue": "Multiple measurement values fail to match the reference within atol=1e-06 (e.g., experiment_006_option_006.measurement_01, experiment_001_option_025.measurement_01, experiment_002_option_007.measurement_01, etc.).",
+              "suggestion": "Re-run all experiments with deterministic seeds and update the reference file to exact match; remove any hardcoded values."
+            }
+          ],
+          "prior_revision_audit": []
+        }
+      ],
+      "consolidated_revisions": [
+        {
+          "id": "REV-01",
+          "category": "data_experiments",
+          "severity": "blocking",
+          "location": "results/logs/condition_*.json and aggregated evaluation_reference.json",
+          "issue": "Multiple measurement values fail to match the reference within atol=1e-06 (e.g., experiment_006_option_006.measurement_01, experiment_001_option_025.measurement_01, experiment_002_option_007.measurement_01, etc.).",
+          "suggestion": "Re-run all experiments with deterministic seeds and update the reference file to exact match; remove any hardcoded values.",
+          "raised_by": [
+            "xAI (Grok 4.7)"
+          ]
+        }
+      ],
+      "report_sha256": "5ec72a3b95662ee5d84a32dfe90aa11dc258a43a6e4afec0f5291302bea8a2f2",
+      "verified": true,
+      "verified_at": "2027-01-02T05:22:05Z",
+      "verification_mode": "byok-reusable",
+      "verified_run_url": "https://github.com/creativitysurvey/jam-icp/actions/runs/53253082802",
+      "verified_run_id": 53253082802,
+      "runner_type": "github-hosted"
+    }
+  ]
+}
