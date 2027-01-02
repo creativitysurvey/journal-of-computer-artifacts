@@ -298,6 +298,7 @@ jobs:
       <h3>Path A: Author BYOK Official Reusable Workflow (Immediate, Zero Journal Quota)</h3>
       <ol>
         <li>Store at least two distinct Top-5 vendor API keys (e.g. <code>OPENAI_API_KEY</code> and <code>ANTHROPIC_API_KEY</code>, or a single <code>OPENROUTER_API_KEY</code>) as Actions Secrets in your paper repository.</li>
+        <li>Optional: review with your own Claude subscription instead of an Anthropic API key. Run <code>claude setup-token</code> on your computer and store the token as the secret <code>CLAUDE_CODE_OAUTH_TOKEN</code>. The official workflow then runs Claude Code on the GitHub-hosted runner with read-only tools. A second vendor is still required, and reviews run on your own computer are not accepted.</li>
         <li>Add <code>.github/workflows/jca-review.yml</code> calling JCA's official <code>review-reusable.yml</code> (pinned to GitHub-hosted <code>ubuntu-latest</code> with hardcoded official API endpoints; self-hosted runners are rejected):
           <div class="code-wrap">
             <button class="copy-btn" data-copy="tpl-review-wf">Copy YAML</button>
@@ -326,7 +327,8 @@ jobs:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
       DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}</code></pre>
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}</code></pre>
           </div>
         </li>
         <li>After the workflow finishes, comment on your JCA submission Issue:
